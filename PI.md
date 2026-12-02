@@ -34,7 +34,7 @@ The shipped chain is local first, then cloud. **A local setup is recommended:** 
 
 - **Recommended, for local classification**: **Ollama** installed and running (`ollama serve`), with at least one chat model pulled (the classifier chain is derived and probed from what Ollama reports)
 - If every classifier hop fails, the classifier falls back to the `continue` category (routed to `standard`)
-- **Experimental, Apple Silicon**: an optional local Laya classifier stage can answer the category from a local MLX sidecar instead of the chain — disabled by default, bring-your-own weights, see the README section "Local Laya classifier stage (experimental)"
+- **Optional, recommended once installed**: the local Laya classifier answers the category on your machine (ONNX sidecar, 322M-parameter encoder) before any chain model is asked. It is off until you run `/router laya install`; an installed Laya leads the chain. See the README section "Local Laya classifier stage"
 
 ## Architecture
 
@@ -61,7 +61,7 @@ startup → load config + cache → scan() → register local Ollama + groups
 | **CacheManager** | Persistent caching | `src/cache.ts` |
 | **Router** | Model group resolution | `src/routing.ts` |
 | **ContentClassifier** | Prompt classification | `src/content-classifier.ts` |
-| **LayaClassifier** | Experimental local classifier stage | `src/laya-classifier.ts` |
+| **LayaClassifier** | Local classifier stage (optional, leads the chain once installed) | `src/laya-classifier.ts` |
 
 ## Rate Limits & Failover
 
@@ -288,7 +288,7 @@ Each `exclude_models` entry is an exact ref, or a glob where `*` matches any run
 
 - No curated model lists (auto-discover everything plus explicit models)
 - No token budget tracking (providers don't expose limits)
-- Cloud-first classification needs at least one reachable free cloud model; without one, Ollama is required
+- Without Laya or a local Ollama model, classification falls to price-capped cloud models, which receive the prompt text; with the cloud leg off and no local answer, a prompt that no earlier step decides (HINT, saved correction, compaction, short follow-up, cache) gets the `continue` category (routed to `standard`)
 
 ## Commands
 
@@ -297,6 +297,10 @@ Each `exclude_models` entry is an exact ref, or a glob where `*` matches any run
 | `/router` | Show status of all model groups |
 | `/router <group>` | Details for a specific group (e.g., `/router planning`) |
 | `/router scan` | Re-scan models and GDPval scores |
+| `/router classifier [days]` | Classifier summary from the decision log (stage mix, failures, latency) |
+| `/router fresh [next step]` | Hand over to a fresh linked session with a handover summary (user-invoked) |
+| `/router laya` | Laya status; `/router laya install` is the guided install, `serve` / `stop` start and end the sidecar |
+| `/router corrections [list\|clear]` | Saved `HINT: category` corrections |
 | `/router cost` | Audit-depth cost report from the router's own token accounting |
 | `/router errors [n]` | Last n session errors (default 15, max 50) |
 | `/router cooldowns [clear]` | Active rate-limit cooldowns; `clear` also resets model-health streaks |
@@ -322,6 +326,7 @@ Each `exclude_models` entry is an exact ref, or a glob where `*` matches any run
 ## Additional Documentation
 
 - **CLAUDE.md**: Specific information about Claude model support and claude-bridge integration
+- **docs/how-routing-works.md** (GitHub: `docs/` in the repository): how models are found, filed into groups, how a prompt is classified and why one model is picked — start here
 - **README.md**: Complete documentation with architecture, features, and configuration details
 - **docs/architecture.md**: Detailed architecture documentation
 - **docs/config-override.md**: Guide for custom configuration overrides

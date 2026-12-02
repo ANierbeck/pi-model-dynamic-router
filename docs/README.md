@@ -10,7 +10,8 @@ changes, and no second copy can go stale (hygiene Phase 3,
 |---|---|
 | What the router does for a user, install, config keys, commands, tools | [`README.md`](../README.md) |
 | The shipped user view that travels in the npm package | [`PI.md`](../PI.md) |
-| How routing works end to end (classification → group → model → stream) | [`routing-flow.md`](routing-flow.md) |
+| How routing works, explained for users (models found → groups → classification → pick, worked example, glossary) — **start here** | [`how-routing-works.md`](how-routing-works.md) |
+| The routing decision tree for maintainers (classification → group → model → stream) | [`routing-flow.md`](routing-flow.md) |
 | Module responsibilities and the internal wiring | [`architecture.md`](architecture.md) |
 | Every configuration key and its override layer | [`config-override.md`](config-override.md) + [`router-config.example.json`](router-config.example.json) |
 | Why a decision was made (immutable, never edited — §12) | [`adr/`](adr/) |

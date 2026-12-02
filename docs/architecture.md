@@ -178,17 +178,17 @@ inline in `src/discovery.ts`.
 - `getTopModels(group, n)` — top N candidates for a group, used by the
   `/router` TUI table.
 
-### `src/laya-classifier.ts` — Local Laya classifier stage (experimental)
+### `src/laya-classifier.ts` — Local Laya classifier stage
 
-Opt-in stage of the content classifier (the `integrations.laya` config block):
+Optional stage of the content classifier (the `integrations.laya` config block):
 answers the category from a local sidecar over `POST /classify` and either
-routes (`mode: "active"`, above the confidence gate; the installer writes this
-mode, so an installed Laya leads the chain, ADR-0035) or only logs (`mode:
-"shadow"`, ADR-0027). Disabled by default;
-`checkpoint` required when enabled — the router never downloads weights. A
-low-confidence answer, a timeout, or a down sidecar is a plain fall-through
-for the chain in `src/content-classifier.ts`; nothing about the shipped
-routing depends on this stage.
+routes (`mode: "active"`; the installer writes this mode, so an installed Laya
+leads the chain, ADR-0035; there is no confidence gate by default, ADR-0036) or
+only logs (`mode: "shadow"`, ADR-0027). Off in the shipped config until
+installed; `checkpoint` is required when enabled, and the router downloads or
+starts nothing unless the user runs `/router laya install|serve`. A timeout, an
+invalid answer or a down sidecar is a plain fall-through for the chain in
+`src/content-classifier.ts`, so the shipped routing works without this stage.
 
 ### Remaining modules
 
