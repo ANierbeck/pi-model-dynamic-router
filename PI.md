@@ -288,7 +288,7 @@ Each `exclude_models` entry is an exact ref, or a glob where `*` matches any run
 
 - No curated model lists (auto-discover everything plus explicit models)
 - No token budget tracking (providers don't expose limits)
-- Without Laya or a local Ollama model, classification falls to price-capped cloud models, which receive the prompt text; with the cloud leg off and no local answer, every prompt gets the `continue` category (routed to `standard`)
+- Without Laya or a local Ollama model, classification falls to price-capped cloud models, which receive the prompt text; with the cloud leg off and no local answer, a prompt that no earlier step decides (HINT, saved correction, compaction, short follow-up, cache) gets the `continue` category (routed to `standard`)
 
 ## Commands
 

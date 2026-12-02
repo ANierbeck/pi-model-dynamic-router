@@ -903,7 +903,7 @@ discovers automatically.
 | `/router cooldowns [clear]` | Active rate-limit cooldowns (ref, remaining, hits); `clear` also resets model-health streaks |
 | `/router blocklist` | Models blocked after a permanent provider failure (reason, since, re-probe time) |
 | `/router blocklist clear [ref]` | Unblock one model, or all (e.g. after fixing an API key) |
-| `/router fresh [next step]` | Hand the work over to a fresh session: compacts with a handover summary, starts a new linked session and seeds the summary (plus the optional next step) as its first prompt. Always user-invoked; waits for a running turn (see [Cache-Aware Compaction](#cache-aware-compaction)) |
+| `/router fresh [next step]` | Hand the work over to a fresh session: compacts with a handover summary, starts a new linked session and seeds the summary (plus the optional next step) as its first prompt. Always user-invoked. If a turn is running it waits up to three times, then interrupts that turn once and proceeds (see [Cache-Aware Compaction](#cache-aware-compaction)) |
 | `/router laya` | Laya status: offered and installed version, runtime, `integrations.laya` block, whether the sidecar runs |
 | `/router laya install` | Guided install (TUI only): weights, ONNX runtime, config block; asks before each step |
 | `/router laya serve` / `stop` | Start the Laya sidecar detached (survives `/reload`) or stop it |

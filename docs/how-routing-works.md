@@ -32,7 +32,7 @@ can use, enriched with scores and prices the router collects.
 | Source | What it contributes | When |
 |---|---|---|
 | **Pi's model registry** (built-in catalog + your `models.json`) | The inventory of cloud models. A model is only a candidate if Pi has working credentials for its provider. | Read live from Pi |
-| **Local daemons** (Ollama, LM Studio) | Locally pulled models, with real context lengths from the daemon | Startup scan, `/router scan` |
+| **Local daemons** (Ollama, LM Studio) | Locally pulled models, with real context lengths from the daemon. The router registers Ollama models itself; the local *classifier* chain uses Ollama. | Startup scan, `/router scan` |
 | **Pricing catalogs** | Per-token prices (OpenRouter's public catalog backfills providers without a price endpoint) | Startup scan, cached |
 | **Artificial Analysis leaderboards** | The quality score **GDPval** plus per-task columns (AA-Briefcase Elo for design, an Intelligence/Omniscience/HLE blend for reasoning, SciCode/Terminal-Bench for coding) | Scraped once, cached; `/router scan` refreshes |
 | **Probes and failures** | Which models actually answer, and which are gone | Scan-time probes (classifier models), then every failed request |
@@ -63,11 +63,11 @@ yet is not admitted by a strict quality gate until a scan has measured it.
 The router has five **routing groups**. A group is not a list of models — it is
 a *rule*: a set of filters and a way of ordering whoever passes them. The same
 rule is re-applied to the live pool on every request, so a newly pulled or
-newly priced model is filed automatically, and nothing is hand-listed.
+newly priced model is filed automatically. The shipped groups list no models; if you add a `models` list to a group yourself, that group is restricted to those refs.
 
 | Group | Admits (shipped rule) | Orders the admitted models by | Typical work |
 |---|---|---|---|
-| `simple` | GDPval ≥ 0, price cap `max_cost: 0` (admits only free and local models; cloud subscription models stay out) | billing tier, then cost (`tiered`) | Short real tasks, cheap work |
+| `simple` | no GDPval gate (`min_gdpval: 0`, so even unscored models pass), price cap `max_cost: 0` (admits only free and local models; cloud subscription models are admitted by `standard`, not here) | billing tier, then cost (`tiered`) | Short real tasks, cheap work |
 | `standard` | GDPval ≥ 300, price cap `max_cost: 2.0` (input list price per million tokens for pay-per-token models) | billing tier, then cost (`tiered`) | Everyday questions and edits |
 | `code_complex` | 1630 ≤ GDPval ≤ 1700 | coding score (SciCode / Terminal-Bench), best first | Daily heavy coding |
 | `design` | GDPval ≥ 1600, no `:free` models | AA-Briefcase Elo, best first | Architecture, API design, weighing options |
@@ -106,8 +106,9 @@ its own models can answer.
 ## How a prompt is classified
 
 Classification decides the **category** of a prompt. The category maps to a
-group; nothing else about the prompt (its length, its language) is used
-afterwards.
+group. Afterwards only the session itself matters: candidates whose context
+window is too small for the request are skipped, and the router may suggest or
+trigger a compaction (see the README's cache-aware compaction).
 
 | Category | Group | Meaning |
 |---|---|---|
@@ -125,29 +126,43 @@ You can remap a category with `category_groups` (for example send
 **Order of decision.** The first step that answers wins:
 
 1. **Your explicit `HINT:`** — a prompt starting `HINT: <group or model>` pins
-   the route; `HINT: category <name> …` fixes the category and is remembered for
-   that exact prompt (`/router corrections` lists them).
-2. **After a context compaction** the router reuses the previous model; if that
+   the route; `HINT: category <name> …` fixes the category for that prompt.
+2. **A saved correction** — the exact prompt text you corrected with
+   `HINT: category <name> <prompt>` earlier gets that category again, with no
+   classifier call (`/router corrections` lists them).
+3. **After a context compaction** the router reuses the previous model; if that
    model is too small, unknown or in cooldown, it routes to `code_complex`.
-3. **A short follow-up** (four words or fewer, with a known earlier category) —
+4. **A short follow-up** (four words or fewer, with a known earlier category) —
    "yes", "do it", "mach das" — inherits the previous category, without calling
    any classifier.
-4. **A repeated prompt** that was classified before (and has no preceding
+5. **A repeated prompt** that was classified before (and has no preceding
    context to vary it) is answered from the classification cache.
-5. **Laya**, if installed and running (see below).
-6. **The local chain** — models you have pulled in Ollama, derived from what the
+6. **Laya**, if installed and running (see below).
+7. **The local chain** — models you have pulled in Ollama, derived from what the
    daemon reports, ordered by size (small = fast) and probed with test prompts.
-   A usable answer here is final.
-7. **The cloud chain** — only when no local model answered and
-   `classifier.cloud.enabled` is on (the shipped default): price-capped models from
-   Pi's registry. This is the only step where prompt text can leave your machine;
-   switch it off with `/router config set classifier.cloud.enabled off`.
-8. **Nothing answered** → category `continue`, which means group `standard`:
+   A usable answer here is final. If you pinned models with
+   `classifier.local.model` / `classifier.local.fallback`, those are used
+   instead of the derived list.
+8. **The cloud chain** — runs when no local model answered, or, with the opt-in
+   `classifier.cloud.escalate_low_confidence`, when the local answer was weak
+   (below confidence 0.5). It needs `classifier.cloud.enabled` (the shipped
+   default). By default it tries price-capped models from Pi's registry; a
+   pinned `classifier.cloud.model` goes first, and `classifier.cloud.candidates`
+   replaces the automatic list. This is the only step where the *classification*
+   can send your prompt to a cloud model; switch it off with
+   `/router config set classifier.cloud.enabled off`. It does not change where
+   your *answer* comes from: if the routed group picks a cloud model, that model
+   receives the prompt and the context.
+9. **Nothing answered** → category `continue`, which means group `standard`:
    a decent model, never a free one by accident.
 
-A `continue` that has a previous turn **inherits that turn's category**, and
-also keeps that turn's model when it is still a candidate, so a ranking change
-between two turns does not switch models mid-conversation.
+A classifier answer of `continue` ("carry on") with an earlier category
+**inherits that category**, and then also keeps the previous model when it is
+still a candidate of that group, usable right now (no cooldown, no open
+breaker), the session is not escalated and the call is not a router sub-call.
+So a ranking change between two turns does not switch models mid-conversation.
+A short follow-up (step 4) inherits the category too, but the group is ranked
+afresh, so the model can change if the ranking did.
 
 ### Laya, the local classifier
 
@@ -164,7 +179,7 @@ needs a model call per prompt; Laya needs none and costs nothing.
   (ADR-0035): every Laya answer with a valid category decides, with no
   confidence gate by default (ADR-0036). The local and cloud chains run only when
   Laya is unreachable, times out, or answers with something that is not a
-  category. A single timeout hands over just that prompt; three in a row mark
+  category (or, if you set a `confidence_threshold`, below it). A single timeout hands over just that prompt; three in a row mark
   Laya down.
 - **`mode: "shadow"`** logs Laya's answer without acting on it — useful to
   compare it against the chain before trusting it.
@@ -193,9 +208,11 @@ it from the top:
    tier first; among subscription models the one under the least rate-limit
    pressure; then cost; quality (GDPval) breaks ties. `best` groups: score order
    with the 5 % window, cheaper first inside it.
-4. **Health demotion** — a model in cooldown or whose provider's circuit
-   breaker is open moves to the back (or is skipped) *before* the list is
-   trimmed, so a dead model cannot displace a healthy one.
+4. **Health demotion** — a model with a failing health record, or a provider
+   spending ahead of its budget pace, moves back *before* the list is trimmed
+   (`top_k`), so an unhealthy model cannot displace a healthy one. Models in a
+   rate-limit cooldown or behind an open provider breaker are skipped when the
+   router walks the list.
 5. **Stream on the first candidate.** If it fails — rate limit (the model backs
    off 1 min, doubling up to 90 min), empty reply, timeout, usage limit, a
    mid-stream drop — the router moves to the next candidate for the same
@@ -225,13 +242,14 @@ retried once, and add tests.`
    too small. Nine candidates remain.
 4. **Ranking.** Sorted by coding score. The top two are within 5 %, so they
    count as equals and the one on a flat-fee subscription ranks first.
-5. **Health.** The first candidate's provider returned a rate limit three
-   minutes ago, so it is in cooldown and moves back; the second is first.
+5. **Cooldown.** The first candidate's provider returned a rate limit three
+   minutes ago, so the router skips that model and the second one is tried first.
 6. **Stream.** The second candidate answers. The footer shows
    `code_complex/<provider>/<model>`.
 7. **Follow-up.** You type `yes, go ahead`. Four words or fewer, known previous
-   category → `code_complex` is inherited with no classifier call, and the same
-   model keeps the turn.
+   category → `code_complex` is inherited with no classifier call. The group is
+   ranked again, so you normally get the same model back unless the ranking or a
+   cooldown changed.
 
 ---
 
@@ -241,7 +259,7 @@ retried once, and add tests.`
 |---|---|
 | What the router ranked and why | `/router <group>` (for example `/router code_complex`): the ranked candidates with a reason per model in `best` groups (`top score`, `−1.2 % score`, `in window, cheaper`) |
 | Which model and group answered | The footer: `<group>/<provider>/<model>` |
-| What was classified and by which step | `/router classifier [days]`: stage mix (`hint`, `compaction`, `momentum`, `cache`, `laya`, `llm-local`, `llm-cloud`), failure rate, latency; every classification is also a JSON line in `~/.pi/logs/classifier-decisions.jsonl` |
+| What was classified and by which step | `/router classifier [days]`: stage mix (`hint`, `correction`, `compaction`, `momentum`, `cache`, `laya`, `llm-local`, `llm-cloud`), failure rate, latency; every classification is also a JSON line in `~/.pi/logs/classifier-decisions.jsonl` |
 | Why a model is missing | `/router blocklist` (permanent failures), `/router cooldowns` (rate limits, open breakers), `/router config show` (exclude rules and how many models each matches) |
 | What happened on failures | `/router errors` |
 | What it cost | `/router cost` |

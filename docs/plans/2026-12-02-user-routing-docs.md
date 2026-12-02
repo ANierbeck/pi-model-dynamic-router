@@ -56,6 +56,9 @@ LLM chain). Checked 2026-12-02 against the 2.0.0 tree:
 
 `main` at `7e23f06` (2.0.0 + docs-done): `router-config.json`, `src/content-classifier.ts`
 (`CATEGORY_TO_GROUP`), `src/commands.ts` (`ROUTER_SUBCOMMANDS`), `src/laya-classifier.ts`.
-Red-first evidence: `test/docs-user-understanding.test.ts` failed 13 of 24 against the
-unfixed docs (README "experimental"; PI.md MLX / cloud-first; Claude 3 examples; `fresh` and
-`laya` missing from the command table; the page missing).
+Red-first evidence: [`docs/research/2026-12-02-docs-guard-red-first.md`](../research/2026-12-02-docs-guard-red-first.md).
+
+**Not checked:** that the page is understandable to a first-time user (no user test); prose the
+guard test cannot pin. The classifier step order and the model-retention rule were read from
+`src/content-classifier.ts` and `src/stream-orchestrator.ts`, not exercised at runtime. The
+review round on PR #225 corrected eleven statements found by reading the code again.
