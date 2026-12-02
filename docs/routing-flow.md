@@ -8,7 +8,13 @@ config keys that steer them — so it stays useful while code moves. Each stage
 names its owning module for a code entry point. The config keys that steer
 each stage are listed in [docs/config-reference.md](config-reference.md).
 
-The stages are ordered exactly as the runtime executes them.
+The stages are ordered exactly as the runtime executes them. For a
+user-level walk-through with a worked example and a glossary, see
+[how-routing-works.md](how-routing-works.md).
+
+**Entry.** The user selects one Pi virtual model, `router/dynamic`; for each
+request it names the group's hidden model (`<group>/<group>`) that runs the
+stages below, or the pinned group when `set_model_from_group` pinned one.
 
 ## The decision tree
 
@@ -88,7 +94,7 @@ flowchart TD
         STREAM --> DONE{"Stream OK?"}
         DONE -- "soft failure<br/>(timeout / overflow)" --> NEXT["Next candidate<br/>(cooldown via model-health)"]
         NEXT --> STREAM
-        DONE -- "hard failure" --> LEARN["Learned blocklist (ADR-0008):<br/>403/404 guardrail patterns block<br/>permanently; session_errors ring buffer"]
+        DONE -- "hard failure" --> LEARN["Learned blocklist (ADR-0008):<br/>retirements block permanently,<br/>access errors for 7 days; session_errors ring buffer"]
         LEARN --> ALLFAIL{"All candidates failed?"}
         ALLFAIL -- "no" --> NEXT
         ALLFAIL -- "yes" --> ERROR["Hard error surfaced to pi"]
@@ -173,12 +179,14 @@ flowchart TD
    demotion happens **before** `top_k` truncation.
 8. **Execution.** Soft failures (timeouts, overflow) hop to the next candidate
    and feed model-health cooldowns; hard failures feed the learned blocklist
-   (ADR-0008) — 403/404 guardrail error patterns block a model permanently.
+   (ADR-0008) — retirements (`decommissioned`, `free-variant-retired`) block a
+   model permanently, access conditions such as guardrail errors for 7 days.
    The session keeps its ring buffer of errors, and escalation state resets on
    success.
 
 ## Related documents
 
+- `docs/how-routing-works.md` — the same path explained for users.
 - `docs/adr/0025-no-hardcoded-models.md` — why every pool is derived.
 - `docs/config-override.md` — the user-layer config keys used above.
 - `CHANGELOG.md` — the one-time migration snippets (billing keys, prefixes)

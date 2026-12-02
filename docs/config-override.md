@@ -106,7 +106,7 @@ Add or override benchmark scores for models not in the scraped table:
 }
 ```
 
-### `integrations.laya` — Experimental local classifier stage
+### `integrations.laya` — Local classifier stage
 
 > **Renamed in 2.0.** This block was the top-level `classifier_laya` before.
 > There is no read alias: a user or project layer that still has
@@ -121,11 +121,11 @@ Add or override benchmark scores for models not in the scraped table:
 > `… laya off`, or `… laya shadow` (a mode implies on). `/router` lists
 > every integration with its state.
 
-An opt-in stage that classifies with a **local Laya sidecar** (ONNX Runtime,
+An optional stage that classifies with a **local Laya sidecar** (ONNX Runtime,
 shipped inside this package; its native runtime is installed with
 `pi-laya-model runtime install` and the sidecar is started with
-`pi-laya-model serve router@1.0.0`) instead of the cloud chain. Disabled by
-default. The installer writes `"active"`: an installed Laya leads the classifier
+`pi-laya-model serve router@1.0.0`) instead of the cloud chain. Off in the shipped
+config until installed (`/router laya install`). The installer writes `"active"`: an installed Laya leads the classifier
 chain (ADR-0035). Choose `"shadow"` to log Laya's answers without routing on them.
 
 ```json

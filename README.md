@@ -14,7 +14,7 @@
   category, typically in under a second, without sending the prompt to any
   provider; the LLM classifier chain takes over when Laya is not installed,
   not reachable, or its answer is vetoed (see
-  [Local Laya classifier stage](#local-laya-classifier-stage-experimental)).
+  [Local Laya classifier stage](#local-laya-classifier-stage)).
 - **Automatic discovery & pricing** — the router scans local daemons (Ollama,
   LM Studio) and cloud catalogs, and scrapes Artificial Analysis benchmark
   scores (GDPval plus per-task capability columns: an Intelligence Index /
@@ -50,7 +50,10 @@ ln -s ~/pi-model-dynamic-router ~/.pi/agent/extensions/pi-model-dynamic-router
 
 The shipped defaults need no configuration. To personalize, see
 [Personalized configuration](#personalized-configuration) below — or jump
-straight to [How It Works](#how-it-works).
+straight to [How It Works](#how-it-works). To understand what the router does
+with a prompt — how models are found, filed into groups, how a prompt is
+classified and why one model wins — read
+[`docs/how-routing-works.md`](docs/how-routing-works.md) first.
 
 ## Personalized configuration
 
@@ -209,13 +212,17 @@ Heuristic caveat (honest disclosure): the "last step" is the last entry of the s
 
 ## How It Works
 
+New to the router? [`docs/how-routing-works.md`](docs/how-routing-works.md)
+explains the whole path from a prompt to a model in plain terms, with a worked
+example and a glossary. The sections below are the reference.
+
 For the full runtime decision tree (classification → category → group →
 gates → ranking → failure handling) as a Mermaid diagram, see
 [`docs/routing-flow.md`](docs/routing-flow.md).
 
 ### Dynamic Routing
 
-The **dynamic routing** feature automatically classifies user prompts and selects the optimal model group based on the task type. It uses a classifier chain (a local Ollama chain derived from the models you have pulled, tried first; with `classifier.cloud.enabled: true`, as shipped, a cloud chain follows as the fallback) and routes by the `CATEGORY_TO_GROUP` table in `src/content-classifier.ts`. Since 2.0 every category selects the group named like it: `simple` and `code_simple` → `simple`, `standard` and `continue` → `standard`, `code_complex` → `code_complex`, `design` → `design`, `planning` → `planning`.
+The **dynamic routing** feature automatically classifies user prompts and selects the optimal model group based on the task type. It uses a classifier chain: the [Laya](#local-laya-classifier-stage) stage first when it is installed, then a local Ollama chain derived from the models you have pulled; with `classifier.cloud.enabled: true`, as shipped, a cloud chain follows as the fallback and routes by the `CATEGORY_TO_GROUP` table in `src/content-classifier.ts`. Since 2.0 every category selects the group named like it: `simple` and `code_simple` → `simple`, `standard` and `continue` → `standard`, `code_complex` → `code_complex`, `design` → `design`, `planning` → `planning`.
 
 #### Categories for Classification
 
@@ -231,12 +238,12 @@ The system classifies prompts into the following categories (see `CATEGORY_TO_GR
 
 #### Mapping of Categories to Model Groups
 
-Each category maps to a model group (`CATEGORY_TO_GROUP`, `src/content-classifier.ts`). Two tier-routing mechanisms (ADR-0023) keep the tiers meaningful despite GDPval compression at the top of the score range: a per-group **`max_gdpval`** cap (the shipped `code_complex` is capped at 1700, so the flat-fee Mistral tank — glm-5-3 at 1644 — carries the daily `code_complex` load, while Claude's top models stay in `design` and `planning`), and a **`best_quality_window`** (default 5%): inside a `best`-method group, candidates within the window of the best score are treated as equally good — cheapest first, cost ties to the lower score (in `planning`, claude-sonnet-5-5 beats claude-opus-5-5 at equal subscription cost). On Mistral-quota days, `code_complex` escalates through its `fallback_groups` into `planning`, so Claude takes over automatically. A group can additionally rank its pool task-type-aware via **`score_by`** (ADR-0023 round 2): the same Artificial Analysis scrape that yields GDPval also carries the per-benchmark columns, so `design` and `planning` rank by AA-Briefcase Elo and `code_complex` by the SciCode/Terminal-Bench coding blend — floors and caps stay on GDPval, and a missing column falls back to GDPval ordering.
+Each category maps to a model group (`CATEGORY_TO_GROUP`, `src/content-classifier.ts`). Two tier-routing mechanisms (ADR-0023) keep the tiers meaningful despite GDPval compression at the top of the score range: a per-group **`max_gdpval`** cap (the shipped `code_complex` is capped at 1700, so the flat-fee Mistral tank — glm-5-3 at 1644 — carries the daily `code_complex` load, while Claude's top models stay in `design` and `planning`), and a **`best_quality_window`** (default 5%): inside a `best`-method group, candidates within the window of the best score are treated as equally good — cheapest first, cost ties to the lower score (in `planning`, claude-sonnet-5-5 beats claude-opus-5-5 at equal subscription cost). On Mistral-quota days, `code_complex` escalates through its `fallback_groups` into `planning`, so Claude takes over automatically. A group can additionally rank its pool task-type-aware via **`score_by`** (ADR-0023 round 2): the same Artificial Analysis scrape that yields GDPval also carries the per-benchmark columns, so `design` ranks by AA-Briefcase Elo, `planning` by the reasoning blend and `code_complex` by the SciCode/Terminal-Bench coding blend — floors and caps stay on GDPval, and a missing column falls back to GDPval ordering.
 
 | Category | Model Group | Use Case |
 |----------|-------------|----------|
-| `simple` | simple | Short real tasks — free or subscription models, cheap |
-| `code_simple` | simple | Small coding tasks (free models only) |
+| `simple` | simple | Short real tasks — free and local models, cheap |
+| `code_simple` | simple | Small coding tasks (free and local models) |
 | `standard` | standard | Everyday tasks (GDPval ≥ 300) |
 | `continue` | standard | Continuation without a predecessor — a decent model, not a free one |
 | `code_complex` | code_complex | Complex coding tasks (1630 ≤ GDPval ≤ 1700 — the free-tank tier) |
@@ -256,28 +263,36 @@ To use the **`dynamic`** group, you need:
 
 Local first (ADR 0032, 2026-11-14): with `classifier.cloud.enabled: true` (set in the shipped `classifier` block) the classifier runs the local Ollama chain first, and a usable local answer is final. Only when the local leg produces no answer (or, with the opt-in `classifier.cloud.escalate_low_confidence` on, a low-confidence one) does the cloud chain run, trying in order: pinned `classifier.cloud.model` → the scan-time probe-verified list → lazy discovery over Pi's model registry (output price at most $5 per million tokens, or a $0 catalog placeholder; at most 20 candidates) → the static `free_models` list (see [Data handling & privacy](#data-handling--privacy)). If every candidate fails, the classification falls back to the `continue` category (routed to `standard`).
 
-#### Local Laya classifier stage (experimental)
+#### Local Laya classifier stage
 
-An opt-in **local stage** can answer the category from a small multilingual
+An optional **local stage** answers the category from a small multilingual
 encoder model (Laya, 322M parameters, Apache-2.0 base) instead of the chain:
 every Laya answer with a valid category takes the route, and the chain
-answers when Laya fails. It is **experimental** and **disabled by default** — see
-`docs/config-override.md#integrationslaya--experimental-local-classifier-stage` for every config key.
+answers when Laya fails. It is **off until you install it**
+(`integrations.laya.enabled` is `false` in the shipped config); once
+`/router laya install` has run, it leads the chain (ADR-0035). See
+`docs/config-override.md#integrationslaya--local-classifier-stage` for every config key.
 
+- **Install and run:** `/router laya install` (TUI) downloads the verified
+  weights, installs the runtime and writes the config block, asking before each
+  step; `/router laya serve` and `/router laya stop` start and end the sidecar;
+  `/router laya` shows the status. The same steps exist as commands outside pi:
+  `pi-laya-model install router@1.0.0`, `pi-laya-model runtime install` and
+  `pi-laya-model serve router@1.0.0`.
 - **Platforms:** the sidecar ships inside this package (`dist/laya-sidecar.js`);
-  only its native ONNX runtime is a separate download,
-  `pi-laya-model runtime install` (about 115 MB, pinned and integrity-checked,
-  no install scripts). Start it with `pi-laya-model serve router@1.0.0`.
-  Apple Silicon is the tested platform; Linux and Windows should work and are
-  **not tested**; Intel Macs are not supported and the runtime install says so
-  before downloading anything. `laya-sidecar/README.md` has the platform table.
+  only its native ONNX runtime is a separate download
+  (about 115 MB, pinned and integrity-checked, no install scripts).
+  macOS on Apple Silicon and Linux arm64 are tested; other Linux and Windows
+  setups should work and are **not tested**; Intel Macs are not supported and
+  the runtime install says so before downloading anything. `laya-sidecar/README.md` has the platform table.
   The sidecar exposes `POST /classify` and reports what it serves on
   `GET /health`, which the decision log and the `/router` overview use. The
   router only talks HTTP to loopback (`127.0.0.0/8`, `localhost`, `::1` —
-  enforced at config load) and never downloads weights or starts a process.
-- **Bring-your-own weights**: a pinned `checkpoint` is required when enabled.
-  Publishing a fine-tuned router checkpoint is planned separately
-  (`docs/plans/2026-10-31-laya-sidecar-distribution.md`).
+  enforced at config load) and downloads or starts something only when you run
+  one of the commands above.
+- **Weights:** the fine-tuned router weights `router@1.0.0` are published with
+  the project; the installer writes the pinned `checkpoint` the block requires.
+  A hand-written block must name one.
 - `mode: "active"` is what the installer writes (ADR-0035): an installed Laya
   leads the classifier chain, and the chain runs when Laya is unavailable or
   its answer is vetoed. `mode: "shadow"` logs Laya's answer without affecting
@@ -305,7 +320,7 @@ When a model fails (API error, rate limit, empty response, or usage limit exceed
    (the global order; every shipped group also carries its own `fallback_groups` chain, which wins over it)
 3. **Continues until a working model is found**
 
-**Example:** A request is classified into a group, but the first model hits a rate limit → router automatically tries the next `dynamic` model → if all fail, tries the group's fallback chain (e.g. `standard` → `simple`).
+**Example:** A request is classified into a group, but the first model hits a rate limit → router automatically tries the next model in that group → if all fail, tries the group's fallback chain (e.g. `standard` → `simple`).
 
 #### Configuration
 
@@ -313,11 +328,12 @@ Each group can define its fallback chain in `router-config.json`:
 
 ```json
 {
-  "planning": {
-    "description": "Best models by GDPval",
-    "method": "best",
-    "models": ["anthropic/claude-3-sonnet", "mistral/mistral-medium-3.5"],
-    "fallback_groups": ["code_complex", "standard", "simple"]
+  "model_groups": {
+    "planning": {
+      "method": "best",
+      "score_by": "reasoning",
+      "fallback_groups": ["code_complex", "standard", "simple"]
+    }
   }
 }
 ```
@@ -330,9 +346,9 @@ Each group can define its fallback chain in `router-config.json`:
 
 The router encodes cost-quality tradeoffs directly in **model groups** rather than a
 separate tier overlay. Each group's `min_gdpval` and `max_cost` settings act as the
-cost tier: `simple` uses `max_cost: 0` (free models only, `min_gdpval: 0`),
-`standard` clears a floor of 300 within `max_cost: 2.0`, `code_complex`,
-`design` raises the GDPval floor to 1600, and `planning` has no GDPval floor at all: it is gated by the reasoning column (≥ 35). A classified prompt maps to a group via `CATEGORY_TO_GROUP`
+cost tier: `simple` uses `max_cost: 0` (free and local models only, `min_gdpval: 0`),
+`standard` clears a floor of 300 within `max_cost: 2.0`, `code_complex` admits a
+1630–1700 GDPval band, `design` raises the floor to 1600, and `planning` has no GDPval floor at all: it is gated by the reasoning column (≥ 35). A classified prompt maps to a group via `CATEGORY_TO_GROUP`
 (content-classifier.ts), and the group's own filters do the rest.
 
 A group may also set `min_context_length` to require a minimum model context
@@ -540,35 +556,31 @@ You're out of usage credits. Run /usage-credits to keep using Fable 5
 ##### Important Notes
 
 - **Claude-bridge:** Different subscription tiers have different model access:
-  - **Pro:** Claude 3.5 Sonnet, Haiku
+  - **Pro:** the smaller Claude models (Sonnet, Haiku)
   - **Max:** All models including Fable 5, Opus 5
 - **The router cannot know your subscription tier** — it tries models and falls back on errors
 - **This is intentional:** It allows graceful degradation when limits are hit
 
 ##### Best Practices
 
-1. **Order models by preference** in your groups (most preferred first)
-2. **Include fallback models** from different providers
-3. **Use cascading fallback groups** for maximum reliability
-4. **Check your provider's usage page** if you consistently hit limits
+1. **Keep credentials for more than one provider** — a group can only fall over
+   to models Pi has a working key for
+2. **Use cascading fallback groups** for maximum reliability (every shipped
+   group already has a chain; override it with `fallback_groups`)
+3. **Check your provider's usage page** if you consistently hit limits
 
-**Example configuration for reliability:**
+**Example: a shorter chain for `planning`** (in `router-config.user.json`):
 
 ```json
 {
-  "planning": {
-    "models": [
-      "claude-bridge/claude-opus-5",    // First choice (Max only)
-      "claude-bridge/claude-sonnet-5",  // Fallback (Pro/Max)
-      "anthropic/claude-3-5-sonnet",    // Cloud chain
-      "mistral/mistral-medium-3.5"     // Final fallback
-    ],
-    "fallback_groups": ["code_complex", "standard", "simple"]
+  "model_groups": {
+    "planning": { "fallback_groups": ["code_complex", "standard"] }
   }
 }
 ```
 
-This ensures **automatic recovery** when subscription limits are hit.
+When a subscription limit is hit, the router tries the next model of the group
+and then the groups of the chain, so the session recovers on its own.
 
 ---
 
@@ -891,6 +903,10 @@ discovers automatically.
 | `/router cooldowns [clear]` | Active rate-limit cooldowns (ref, remaining, hits); `clear` also resets model-health streaks |
 | `/router blocklist` | Models blocked after a permanent provider failure (reason, since, re-probe time) |
 | `/router blocklist clear [ref]` | Unblock one model, or all (e.g. after fixing an API key) |
+| `/router fresh [next step]` | Hand the work over to a fresh session: compacts with a handover summary, starts a new linked session and seeds the summary (plus the optional next step) as its first prompt. Always user-invoked; waits for a running turn (see [Cache-Aware Compaction](#cache-aware-compaction)) |
+| `/router laya` | Laya status: offered and installed version, runtime, `integrations.laya` block, whether the sidecar runs |
+| `/router laya install` | Guided install (TUI only): weights, ONNX runtime, config block; asks before each step |
+| `/router laya serve` / `stop` | Start the Laya sidecar detached (survives `/reload`) or stop it |
 | `/router corrections [list|clear]` | Saved `HINT: category` corrections: list them with the exact prompt text each matches, or clear all (ADR-0030) |
 | `/router config` | In TUI mode, opens a guided menu that changes classifier settings one key at a time. Print and RPC mode have no dialogs, so they print the overview (as `config show`) plus a note saying why and naming `config set`/`config unset` |
 | `/router config show` | Config overview in every run mode: sources, classifier chain, integrations, exclude rules with origin and match counts, compaction state |
@@ -900,7 +916,7 @@ discovers automatically.
 | `/router config integrations` | Integration settings in effect and the command that switches each |
 | `/router config exclude <ref|glob|provider>` | Exclude a model/pattern from routing (saved to user layer, live without restart). A bare provider name (`openrouter`) excludes the whole provider via `exclude.providers`; an unknown bare name is rejected because it could never match a model ref |
 | `/router config unexclude <ref|glob|provider>` | Remove a user-layer exclusion (shipped/project entries cannot be removed this way) |
-| `/router config integration <name> on|off|<mode>` | Enable or disable an optional integration (currently `laya`, see [Local Laya classifier stage](#local-laya-classifier-stage-experimental)) or set its mode |
+| `/router config integration <name> on|off|<mode>` | Enable or disable an optional integration (currently `laya`, see [Local Laya classifier stage](#local-laya-classifier-stage)) or set its mode |
 | `/router config compaction on|off` | Cache-aware auto-compaction flag (opt-in, default off) |
 
 The bare `/router` overview ends with this command list. An unknown subcommand (for example `/router rescan`) is reported with a suggestion instead of showing the overview.
