@@ -116,6 +116,10 @@ describe('a router-side error is not evidence about the model', () => {
     ).toBe(true);
     expect(isRouterSideError(new RangeError('out of range'))).toBe(true);
     expect(isRouterSideError(new ReferenceError('nope'))).toBe(true);
+    // undici reports a dropped connection as `TypeError: fetch failed` — the
+    // provider's reach, so it stays countable (PR #229 review).
+    expect(isRouterSideError(new TypeError('fetch failed'))).toBe(false);
+    expect(isRouterSideError(new TypeError('Failed to fetch'))).toBe(false);
     // Transport / provider shapes stay countable.
     expect(isRouterSideError(new Error('socket hang up'))).toBe(false);
     expect(isRouterSideError(new Error('422'))).toBe(false);

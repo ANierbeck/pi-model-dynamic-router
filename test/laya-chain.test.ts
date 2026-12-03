@@ -421,6 +421,56 @@ describe('active mode + background comparator (compare_in_background)', () => {
     expect(cacheRec?.final.category).toBe('design');
   });
 
+  // 2.0.1 patch candidate C1 (docs/research/2026-12-03-patch-candidates.md):
+  // 90 of 107 'returning fallback' error lines in the owner's router.log came
+  // from THIS detached chain failing (free tiers 429/timing out) while Laya had
+  // already decided the route. The line read like a routing failure.
+  it('a failing comparator chain is not logged as a routing fallback', async () => {
+    vi.mocked(isOllamaAvailable).mockResolvedValue(false); // the replaced chain has no answer
+    const error = vi.spyOn(loggerModule, 'errorLog');
+    const info = vi.spyOn(loggerModule, 'routerLog');
+    const r = await run(
+      'Draft the module boundaries for the billing service comparator-fails',
+      cfg({ compare_in_background: true })
+    );
+    expect(r).toMatchObject({ category: 'design' }); // Laya decided
+    await waitFor(() => records().some((rec) => rec.stage === 'comparator'));
+    const cmp = records().find((rec) => rec.stage === 'comparator');
+    expect(cmp.final.category).toBe('continue'); // the record keeps the fact
+    const errors = error.mock.calls.map((c) => String(c[0]));
+    expect(errors.some((m) => m.includes('returning fallback'))).toBe(false);
+    const infos = info.mock.calls.map((c) => String(c[0]));
+    expect(infos.some((m) => /comparator/.test(m) && /no classifier answered/.test(m))).toBe(true);
+  });
+
+  // PR #229 review (Sourcery): the detached comparator only LOGS an answer; its
+  // cloud outcomes must not teach the classifier chain (and so move the route).
+  it('a failing comparator cloud chain does not teach the classifier health store', async () => {
+    vi.mocked(isOllamaAvailable).mockResolvedValue(false);
+    const cache: any = { available_models: [{ provider: 'prov', id: 'flaky', cost_per_m: 0 }] };
+    const completeSimple = vi.fn().mockResolvedValue({
+      content: [],
+      stopReason: 'error',
+      errorMessage: '400: nope',
+    });
+    for (let i = 0; i < 3; i++) {
+      await run(
+        `Draft the module boundaries for the billing service learn-${i}`,
+        cfg({ compare_in_background: true }),
+        {
+          allowCloudChain: true,
+          cache,
+          completeSimple,
+          findModel: (ref: string) => ({ id: ref.split('/')[1], provider: 'prov' }),
+          cloudTimeoutMs: 50,
+        }
+      );
+      await waitFor(() => records().filter((rec) => rec.stage === 'comparator').length === i + 1);
+    }
+    expect(completeSimple).toHaveBeenCalledTimes(3); // tried every time, never skipped
+    expect(cache.classifier_health ?? {}).toEqual({}); // and never remembered
+  });
+
   it('no comparator unless compare_in_background is set', async () => {
     await run('Draft the module boundaries for the billing service sigma', cfg());
     expect(callOllama).not.toHaveBeenCalled();
@@ -487,6 +537,21 @@ describe('momentum observation (observe_momentum)', () => {
     expect(cmp.input.sha).toBe(main.input.sha);
     // The plain comparator stage stays reserved for acted Laya decisions.
     expect(recs.some((x) => x.stage === 'comparator')).toBe(false);
+  });
+
+  it('a failing observation chain does not claim that Laya decided the route', async () => {
+    vi.mocked(isOllamaAvailable).mockResolvedValue(false);
+    const info = vi.spyOn(loggerModule, 'routerLog');
+    await run(
+      'ok do it quickly',
+      cfg({ observe_momentum: true, compare_in_background: true }),
+      ctx
+    );
+    await waitFor(() => records().some((x) => x.stage === 'observation-comparator'));
+    const infos = info.mock.calls.map((c) => String(c[0]));
+    const line = infos.find((m) => /no classifier answered/.test(m));
+    expect(line).toMatch(/momentum observation/);
+    expect(line).not.toMatch(/decided by Laya/);
   });
 
   it('the detached run never touches the process-global source or the classification cache', async () => {

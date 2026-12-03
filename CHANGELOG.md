@@ -4,6 +4,27 @@
 
 ### Fixed
 
+- **A classifier candidate that never works is no longer retried on every
+  prompt.** When the scan-time probe leaves no verified cloud list (it can miss
+  models Pi lists only after its background refresh), the cloud chain discovers
+  candidates itself, but it never remembered failures: one free model answered
+  HTTP 400 on 21 classifications in a row, two others timed out for 15 s each,
+  every time. In the discovery and static-free-model tiers the chain now
+  remembers failures: a candidate that fails twice in a row (HTTP error,
+  timeout, empty or missing reply, dropped connection) is skipped until its
+  record decays (15 min), and a success resets the count. The memory is the
+  classifier's own (`classifier_health`), so it never changes how a model is
+  ranked for routing; rate limits (429), router-side programming errors and the
+  detached comparator and momentum-observation runs do not count, and the chain
+  is never filtered down to nothing. Probed, user-configured
+  (`classifier.cloud.candidates`) and pinned lists are unchanged.
+- **The background comparator no longer logs a routing failure.** With
+  `compare_in_background` the replaced chain runs detached after Laya has
+  decided; when it found no answer it wrote an error-level
+  "Ollama and cloud models failed — returning fallback", which read like a
+  routing failure (90 of 107 such lines in one log were this). It is now an
+  info line that says it is the comparator (or the momentum observation, which
+  was routed by the inherited category, not by Laya).
 - **`/router laya serve` died at once with a separate agent dir.** The sidecar's
   environment is an allowlist and dropped `PI_CODING_AGENT_DIR`, so
   `pi-laya-model serve` looked for the install in `~/.pi/agent` and exited with
