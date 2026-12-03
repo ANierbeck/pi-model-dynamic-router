@@ -67,3 +67,83 @@ describe('probeLaya failure', () => {
     expect(warn.mock.calls.map((c) => String(c[0])).filter((l) => l.includes('probe'))).toEqual([]);
   });
 });
+
+// Sourcery PR #226: the sidecar's error body is embedded in the message. A
+// loopback service must not be able to forge log records (newlines) or flood
+// the log (size) through it, on the probe path or the classify path.
+describe('failure log lines are sanitized', () => {
+  const EVIL = `boom\n[router] FAKE RECORD ${'x'.repeat(5000)}`;
+
+  async function serve500(): Promise<string> {
+    server.close();
+    server = http.createServer((req, res) => {
+      req.resume();
+      req.on('end', () => {
+        res.writeHead(500);
+        res.end(EVIL);
+      });
+    });
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+    return `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+  }
+
+  const lineOf = (warn: ReturnType<typeof vi.spyOn>, needle: string) =>
+    warn.mock.calls.map((c) => String(c[0])).find((l) => l.includes(needle)) ?? '';
+
+  it('probe failure: one line, capped', async () => {
+    const ep = await serve500();
+    const warn = vi.spyOn(loggerModule, 'warnLog').mockImplementation(() => {});
+    expect(await classifier.probeLaya(ep, 1000)).toBe(false);
+    const line = lineOf(warn, 'probe failed');
+    expect(line).not.toBe('');
+    expect(line).not.toMatch(/[\r\n]/);
+    expect(line.length).toBeLessThan(600);
+  });
+
+  it('classify failure after a healthy probe: one line, capped', async () => {
+    let healthy = true;
+    server.close();
+    server = http.createServer((req, res) => {
+      req.resume();
+      req.on('end', () => {
+        if (healthy) {
+          res.writeHead(200, { 'content-type': 'application/json' });
+          res.end(
+            JSON.stringify({
+              category: 'design',
+              confidence: 0.6,
+              probabilities: { design: 0.6 },
+              ms: 1,
+            })
+          );
+        } else {
+          res.writeHead(500);
+          res.end(EVIL);
+        }
+      });
+    });
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+    const ep = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+    expect(await classifier.probeLaya(ep, 1000)).toBe(true);
+    healthy = false;
+    const warn = vi.spyOn(loggerModule, 'warnLog').mockImplementation(() => {});
+    await classifier.classifyWithLaya('hello', undefined, {
+      cfg: {
+        integrations: {
+          laya: {
+            enabled: true,
+            checkpoint: 'x/y',
+            timeout_ms: 1000,
+            confidence_threshold: 0,
+            endpoint: ep,
+          },
+        },
+      } as never,
+      checkpoint: 'x/y',
+    });
+    const line = lineOf(warn, 'classify failed');
+    expect(line).not.toBe('');
+    expect(line).not.toMatch(/[\r\n]/);
+    expect(line.length).toBeLessThan(600);
+  });
+});
