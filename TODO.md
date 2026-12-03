@@ -627,7 +627,7 @@ Pick up in a later round, each as its own plan where noted (§11):
   (branch `chore/pi-1.8.0-alignment`; report
   `docs/research/2026-12-03-pi-1.8.0-alignment.md`). The three pi
   devDependency pins move from exactly 1.7.0 to exactly 1.8.0. Verified: tsc,
-  lint gate (0 findings), `test:coverage` 3834 passed / 3 skipped with
+  lint gate (0 findings), `test:coverage` 3839 passed / 3 skipped with
   thresholds unchanged, build, `npm audit` 0, and `run-router-shape.sh` exit 0
   against the 1.6.0 baseline; the retry matrix exits 0 against the installed
   managed 1.8.0 CLI. No extension change needed (additive `appendUsage`; the
