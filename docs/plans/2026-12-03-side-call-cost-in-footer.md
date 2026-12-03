@@ -11,8 +11,10 @@
 entries only), `src/content-classifier.ts` (no `usage` reference),
 `src/delegation.ts:204-209,336`, `src/worker-step.ts:88`,
 `src/bulk-read.ts:406`.
-Not checked: the live footer numbers (no interactive session in this round);
-whether the scan probes in `src/scan-runner.ts` make billable calls.
+Checked 2026-12-03: `probeAndCache` in `src/classifier-cloud-probe.ts`
+makes its own cloud `completeSimple` calls, so scan probes are billable
+calls too (solution bullet 4). Not checked: the live footer numbers (no
+interactive session in this round).
 
 ## Problem
 
@@ -40,10 +42,18 @@ does not change `usage_log`. The owner decision of 2026-10-04 (no changes to
 
 - **Footer (sub-calls):** the footer loop also counts `toolResult` messages that
   carry `usage`. No new record is written; the data is already persisted by Pi.
+- **Per-step figure:** `stepCost` in `formatCacheStatus` derives `~$/step`
+  from the same sum the footer total uses, so the side-call usage added to
+  the total also raises the per-step figure. Without this, `~$/step` stays
+  understated while the total becomes complete.
 - **Classifier (cloud calls):** `content-classifier.ts` reads `usage` from the
   `completeSimple` result and hands it to an injected recorder. The wiring in
   the extension passes `pi.appendUsage({ kind: 'classifier', provider, model,
   usage })`. The classifier stays free of the extension API.
+- **Scan probes:** `probeAndCache` in `classifier-cloud-probe.ts` performs its
+  own cloud `completeSimple` calls; it gets the same injected recorder, and
+  a billable probe records `kind: 'classifier'` exactly like a classify
+  call.
 - `usage_log`, `/router cost` and budget pacing are unchanged (open decision 2).
 
 ## Steps (red first, AGENTS §4)
@@ -58,11 +68,17 @@ does not change `usage_log`. The owner decision of 2026-10-04 (no changes to
    `toolResult` that carries `usage`: the footer totals must include the tool
    result. Fails against the current loop.
 3. **Implement the footer change** (`event-handlers.ts`). Needs open decision 1.
+3a. **Red test, per-step figure.** A session branch where a `toolResult`
+   carries `usage`: the `~$/step` figure must rise with it. Fails while
+   `stepCost` counts assistant messages only.
 4. **Red test, classifier.** A cloud classify call whose `completeSimple` result
    carries `usage`: the recorder is called once with `kind: 'classifier'` and that
    usage. Fails: there is no recorder.
 5. **Implement the recorder** in `content-classifier.ts` and wire it to
    `pi.appendUsage` where the extension is set up.
+5a. **Red test, scan probes.** A billable `probeAndCache` call whose
+   `completeSimple` result carries `usage`: the recorder is called once with
+   `kind: 'classifier'`. Fails: the probe has no recorder.
 6. **Gates:** `npx tsc --noEmit`, `npm run lint`, `npx vitest run`,
    `npm run test:coverage` (thresholds unchanged), `npm run build`.
 7. **Docs:** CHANGELOG `Changed` entry (the footer cost now includes side calls,
