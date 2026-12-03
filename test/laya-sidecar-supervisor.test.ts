@@ -110,6 +110,31 @@ describe('sidecarEnv', () => {
     } as NodeJS.ProcessEnv);
     expect(env).toEqual({ PATH: '/usr/bin', HOME: '/home/pi' });
   });
+
+  // `pi-laya-model serve` resolves the model root and the runtime directory
+  // from PI_CODING_AGENT_DIR (src/agent-dir.ts). Dropping it made the sidecar
+  // look in ~/.pi/agent and exit with "router@1.0.0 is not installed" for
+  // everyone with a separate agent dir (container work profile). It is a path,
+  // not a secret.
+  it('keeps PI_CODING_AGENT_DIR so serve finds the install the router wrote', () => {
+    const env = sidecarEnv({
+      PATH: '/usr/bin',
+      HOME: '/home/agent',
+      PI_CODING_AGENT_DIR: '/home/agent/.pi-work/agent',
+      OPENROUTER_API_KEY: 'sk-or-secret',
+    } as NodeJS.ProcessEnv);
+    expect(env.PI_CODING_AGENT_DIR).toBe('/home/agent/.pi-work/agent');
+    expect(env).not.toHaveProperty('OPENROUTER_API_KEY');
+  });
+
+  it('omits PI_CODING_AGENT_DIR when it is unset or empty', () => {
+    expect(sidecarEnv({ PATH: '/usr/bin' } as NodeJS.ProcessEnv)).not.toHaveProperty(
+      'PI_CODING_AGENT_DIR'
+    );
+    expect(
+      sidecarEnv({ PATH: '/usr/bin', PI_CODING_AGENT_DIR: '' } as NodeJS.ProcessEnv)
+    ).not.toHaveProperty('PI_CODING_AGENT_DIR');
+  });
 });
 
 describe('readRecordedPid', () => {
