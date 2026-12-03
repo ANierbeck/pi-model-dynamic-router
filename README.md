@@ -290,6 +290,13 @@ answers when Laya fails. It is **off until you install it**
   router only talks HTTP to loopback (`127.0.0.0/8`, `localhost`, `::1` —
   enforced at config load) and downloads or starts something only when you run
   one of the commands above.
+- **Slow first call:** the router waits `integrations.laya.timeout_ms` (default
+  1500 ms) for an answer. A cold sidecar on a small machine (a 2-CPU container
+  needed about 2.5 s) can take longer; the probe then fails, the chain decides
+  and `router.log` says `integrations.laya: probe failed — …`. Raise the value
+  in `router-config.user.json` (`"integrations": { "laya": { "timeout_ms": 4000 } }`)
+  if you see that line. A separate agent directory (`PI_CODING_AGENT_DIR`) is honoured by
+  `/router laya serve`.
 - **Weights:** the fine-tuned router weights `router@1.0.0` are published with
   the project; the installer writes the pinned `checkpoint` the block requires.
   A hand-written block must name one.

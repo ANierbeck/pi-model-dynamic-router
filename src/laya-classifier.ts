@@ -25,6 +25,7 @@
 // 2026-11-08-laya-model-artifact.md, Solution 5).
 
 import { warnLog } from './logger.ts';
+import { sanitizeForLog } from './detection.ts';
 import {
   type IntegrationSpec,
   getIntegrationHealth,
@@ -215,7 +216,11 @@ export async function probeLaya(endpoint: string, timeoutMs: number): Promise<bo
     }
     return true;
   } catch (err) {
-    markUnavailable(err instanceof Error ? err.message : textOf(err));
+    const message = err instanceof Error ? err.message : textOf(err);
+    markUnavailable(message);
+    warnLog(
+      `[router] integrations.laya: probe failed — ${sanitizeForLog(message)}; the chain decides until the next probe`
+    );
     return false;
   }
 }
@@ -505,13 +510,15 @@ export async function classifyWithLayaDetailed(
     if (err instanceof LayaTimeoutError && ++_timeoutStrikes < TIMEOUT_STRIKES_BEFORE_DOWN) {
       // Latency, not an outage: the chain answers THIS prompt, Laya stays on.
       warnLog(
-        `[router] integrations.laya: ${message} (${_timeoutStrikes}/${TIMEOUT_STRIKES_BEFORE_DOWN}); the chain decides this prompt`
+        `[router] integrations.laya: ${sanitizeForLog(message)} (${_timeoutStrikes}/${TIMEOUT_STRIKES_BEFORE_DOWN}); the chain decides this prompt`
       );
       return null;
     }
     // Going down needs no reset: the next probe (resetLayaAvailability) clears the count.
     markUnavailable(message);
-    warnLog(`[router] integrations.laya: classify failed — ${message}; stage disabled`);
+    warnLog(
+      `[router] integrations.laya: classify failed — ${sanitizeForLog(message)}; stage disabled`
+    );
     return null;
   }
   return {

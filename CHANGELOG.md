@@ -1,5 +1,21 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+
+- **`/router laya serve` died at once with a separate agent dir.** The sidecar's
+  environment is an allowlist and dropped `PI_CODING_AGENT_DIR`, so
+  `pi-laya-model serve` looked for the install in `~/.pi/agent` and exited with
+  "router@1.0.0 is not installed", although `/router laya install` had written
+  it to the agent dir pi uses. Affects everyone who sets `PI_CODING_AGENT_DIR`
+  (container work profile, separate agent dirs); provider keys stay out of the
+  child environment. Found in the work container.
+- **A failed Laya availability probe is now logged.** A cold sidecar that
+  answered slower than `integrations.laya.timeout_ms` (default 1500 ms) took the
+  stage down without a line in `router.log`. Raise `timeout_ms` if your sidecar
+  needs longer for the first call.
+
 ## [2.0.0] — 2026-11-28 — Five-group virtual-model layout, Laya sole classifier, sidecar distribution
 
 The five-group layout shipped since 2026-11-02 is a breaking change (owner

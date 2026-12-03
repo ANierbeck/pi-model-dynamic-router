@@ -91,9 +91,24 @@ function portOf(endpoint: string): number {
  * without `env` hands the child every variable pi has, which includes provider
  * credentials when pi was started with them in its environment. The sidecar
  * needs none of that — it reads its checkpoint from argv and loads local files.
+ *
+ * `PI_CODING_AGENT_DIR` is on the list because `pi-laya-model serve` resolves
+ * the model root and the runtime directory from it (src/agent-dir.ts); without
+ * it the sidecar looks in `~/.pi/agent`, finds no install and exits. It is a
+ * path, not a credential.
  */
 export function sidecarEnv(source: NodeJS.ProcessEnv = process.env): Record<string, string> {
-  const keep = ['PATH', 'HOME', 'TMPDIR', 'TMP', 'TEMP', 'LANG', 'LC_ALL', 'TZ'] as const;
+  const keep = [
+    'PATH',
+    'HOME',
+    'TMPDIR',
+    'TMP',
+    'TEMP',
+    'LANG',
+    'LC_ALL',
+    'TZ',
+    'PI_CODING_AGENT_DIR',
+  ] as const;
   const out: Record<string, string> = {};
   for (const key of keep) {
     const value = source[key];
