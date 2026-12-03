@@ -623,16 +623,17 @@ Pick up in a later round, each as its own plan where noted (§11):
   without one the standard chain of ADR 0032 runs. The data collection above
   continues in the owner's setup but does not block 2.0.0; the decision is
   recorded in the plan (`docs/plans/2026-10-25-laya-sole-classifier.md`).
-- 🟡 **Pi 1.8.0 alignment round — local, retry matrix open (2026-12-03)**
+- 🟡 **Pi 1.8.0 alignment round — local, live session open (2026-12-03)**
   (branch `chore/pi-1.8.0-alignment`; report
   `docs/research/2026-12-03-pi-1.8.0-alignment.md`). The three pi
   devDependency pins move from exactly 1.7.0 to exactly 1.8.0. Verified: tsc,
   lint gate (0 findings), `test:coverage` 3834 passed / 3 skipped with
   thresholds unchanged, build, `npm audit` 0, and `run-router-shape.sh` exit 0
-  against the 1.6.0 baseline. No extension change needed (additive
-  `appendUsage`; the breaking changes touch APIs the router does not call;
-  `model-runtime.js`/`model-registry.js` byte-identical). Open: the retry
-  matrix needs the installed `pi` CLI on 1.8.0. Follow-up idea (own plan):
+  against the 1.6.0 baseline; the retry matrix exits 0 against the installed
+  managed 1.8.0 CLI. No extension change needed (additive `appendUsage`; the
+  breaking changes touch APIs the router does not call;
+  `model-runtime.js`/`model-registry.js` byte-identical). Open: a live
+  interactive session on 1.8.0 with real providers. Follow-up idea (own plan):
   record the router's side calls via `pi.appendUsage()`.
 - ✅ **Pi 1.7.0 alignment round — DONE 2026-11-28** (PR #218, `751c5a7`;
   report `docs/research/2026-11-28-pi-1.7.0-alignment.md`). The three pi
@@ -679,8 +680,7 @@ Pick up in a later round, each as its own plan where noted (§11):
   baselines (`docs/research/2026-11-27-pi-1.6.1-alignment.md`). Run again
   2026-11-28 on Pi 1.7.0: both gates exit 0 against the same 1.6.0 baselines
   (`docs/research/2026-11-28-pi-1.7.0-alignment.md`). Run 2026-12-03 on Pi
-  1.8.0: the router-shape gate exits 0 against the same baseline; the retry
-  matrix waits for the CLI upgrade
+  1.8.0: both gates exit 0 against the same baseline
   (`docs/research/2026-12-03-pi-1.8.0-alignment.md`).
 - **Felt quality vs. benchmark ranking** (2026-10-31 observation): needs its
   own plan — how owner ratings per model and task type enter the ranking
