@@ -1,6 +1,10 @@
 # Changelog
 
-## [Unreleased]
+## [2.0.1] — 2026-12-03 — Classifier chain remembers failures, honest comparator log, sidecar fixes
+
+Bugfix-only patch (owner decision: no new config key, command or changed
+default). The published 2.0.1 is cut from the release tag only (AGENTS.md §1 —
+no publish without the owner's explicit release approval).
 
 ### Fixed
 
