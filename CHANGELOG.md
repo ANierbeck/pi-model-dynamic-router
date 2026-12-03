@@ -1,5 +1,7 @@
 # Changelog
 
+## [Unreleased]
+
 ## [2.0.1] — 2026-12-03 — Classifier chain remembers failures, honest comparator log, sidecar fixes
 
 Bugfix-only patch (owner decision: no new config key, command or changed

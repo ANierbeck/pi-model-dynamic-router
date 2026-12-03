@@ -23,18 +23,39 @@
 
 ## 🎯 **Prioritized Tasks (Next Steps)**
 
-- 🟡 **2.0.1 patch round — proposed (2026-12-03)**: `docs/plans/2026-12-03-patch-2.0.1.md`
-  (bugfix-only: the `[Unreleased]` fixes and the router-log defect candidates
-  C1–C3 to reproduce first; the side-call cost plan
-  `docs/plans/2026-12-03-side-call-cost-in-footer.md` is NOT in 2.0.1, target
-  2.1.0). No release action without the owner's
-  go naming 2.0.1 (AGENTS §1).
-- 🟡 **2.1.0 follow-up (release review 2026-12-03)**: scan-time probe quality
-  failures (`probeAndCache`, `src/classifier-cloud-probe.ts`) still call
-  `recordModelFailure`, i.e. a poor classifier that is a fine chat model is
-  demoted in routing groups for up to 15 min. Move them to `classifier_health`
-  and let `selectClassifierCandidates` read both stores. A behaviour change, so
-  not a patch; needs its own plan (§11) next to the C2 upstream-cause work.
+- ✅ **2.0.1 patch round — DONE 2026-12-03**: `docs/plans/2026-12-03-patch-2.0.1.md`
+  (PRs #229/#230, tag `v2.0.1` on `e4dce56`, published to npm on the owner's go).
+
+### 🟡 **2.1.0 — collected scope (owner 2026-12-03: "damit wir es nicht vergessen")**
+
+Everything below was deliberately kept out of the bugfix-only 2.0.1 because it
+changes visible behaviour (SemVer: minor). Each item needs its own plan (§11)
+before work starts; check this list when 2.1.0 is scoped.
+
+1. **Side-call cost in the footer** — plan exists:
+   `docs/plans/2026-12-03-side-call-cost-in-footer.md` (proposed; open
+   decision 1 needs the owner before step 3). The footer counts only the main
+   model; classifier calls and tool-result sub-call usage are missing.
+2. **Probe quality failures into `classifier_health`** (2.0.1 release review) —
+   no plan yet. Scan-time probe failures (`probeAndCache`,
+   `src/classifier-cloud-probe.ts`) still call `recordModelFailure`, so a poor
+   classifier that is a fine chat model is demoted in routing groups for up to
+   15 min. Move them to `classifier_health` and let
+   `selectClassifierCandidates` read both stores.
+3. **C2 upstream cause** — no plan yet. Models that reject tool-less requests
+   are admitted as classifiable candidates (the probe/registry admission, not
+   the chain); 2.0.1 only stopped the chain from retrying them. Evidence:
+   `docs/research/2026-12-03-patch-candidates.md`. Plan it together with
+   item 2 (same probe code), but as its own document.
+4. **Comparator warn-level noise** (2.0.1 release review) — observe first.
+   Detached comparator runs still log `[classifier] Cloud model X failed` at
+   `warn`; 2.0.1 fixed only the error-level line. If the noise shows up in
+   the logs again: per-holder log suppression.
+5. **Permanent quota states** (2.0.1 release review) — accepted trade-off,
+   revisit. `classifyError` maps `quota` to `http-429`, so a billing-exhausted
+   quota never counts against a classifier candidate and is retried on every
+   classification (assumption documented in
+   `src/classifier-decision-log.ts`).
 
 ### 🟢 **Lint burn-down (gate shipped 2026-11-04, baseline 0 — DONE 2026-11-08)**
 
