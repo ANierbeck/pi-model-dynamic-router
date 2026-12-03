@@ -345,13 +345,16 @@ describe('cloud chain: a candidate that never works is not retried forever', () 
     expect(completeSimple).toHaveBeenCalledTimes(2 * (UNHEALTHY_AT + 2));
   });
 
-  it('a completion that resolves to nothing counts as a failure', async () => {
+  it('a completion that resolves to nothing is the host seam, not the model', async () => {
     const cache = d6LazyCache();
     const completeSimple = d6Router(() => Promise.resolve(undefined)); // host seam missing
     for (let i = 0; i < UNHEALTHY_AT + 2; i++) {
       await d6Classify(`no-completion run ${i} with distinct text`, { cache, completeSimple });
     }
-    expect(d6Calls(completeSimple, 'bad-model')).toBe(UNHEALTHY_AT);
+    // The reach-through resolving undefined means the host seam is missing —
+    // a router-side condition of the same class as the programming TypeError,
+    // so the model is not blamed and stays a candidate (release review 2026-12-03).
+    expect(d6Calls(completeSimple, 'bad-model')).toBe(UNHEALTHY_AT + 2);
   });
 
   it('a dropped connection (TypeError: fetch failed) counts, a programming TypeError does not', async () => {

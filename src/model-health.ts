@@ -109,7 +109,9 @@ export function demoteUnhealthy(cache: Cache, refs: string[]): string[] {
 // candidates keep failing, but in its OWN store. A model that is a poor
 // classifier (it needs a `tools` array, it is slow) can be a fine chat model,
 // and a classifier success must not wipe a routing failure streak — so the
-// routing health above (read by Router.resolve) never hears about classifier
+// routing health above (read by Router.resolve) never hears about the lazy
+// chain's classifier outcomes. (The scan-time probe, probeAndCache in
+// src/classifier-cloud-probe.ts, still feeds routing health on a failed probe.)
 // outcomes. Same decay and threshold as routing health.
 
 /** Records a failed classification request for a ref (classifier store only). */

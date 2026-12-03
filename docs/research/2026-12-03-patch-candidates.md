@@ -114,3 +114,19 @@ D6, `test/laya-chain.test.ts`, `test/classifier-probe-this-binding.test.ts`):
 
 Two guards added on the way, red first: a 429 does not count (`expected 2 to be
 4`), and the filter never empties the chain (`expected 8 calls, got 4`).
+
+## Release review round (2026-12-03, red-first)
+
+The §1 reviewer (verdict: ready to merge, no Critical/Important findings)
+raised three Minor notes and one over-absolute comment; all were fixed:
+
+| Finding | Red evidence | Fix |
+| --- | --- | --- |
+| A missing host seam (`undefined` completion) was recorded against the model | `expected 2 to be 4` | `!result` no longer records a classifier failure (router-side) |
+| `model-health.ts` comment claimed routing health never hears classifier outcomes | comment only | qualified: the scan-time probe still feeds routing health |
+| `quota` maps to `http-429` and exempts permanent quota states | comment only | assumption documented at `classifyError` |
+| Health filter + `cfg.exclude` ordering | none (contrived) | accepted: exclusion dominates; "never empty" means the health filter |
+
+Not fixed in 2.0.1 (behaviour change, 2.1.0): scan-time probe quality failures
+still land in routing health (`classifier-cloud-probe.ts`); aligning them with
+`classifier_health` is tracked in `TODO.md`.

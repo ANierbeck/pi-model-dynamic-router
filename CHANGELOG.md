@@ -1,6 +1,10 @@
 # Changelog
 
-## [Unreleased]
+## [2.0.1] — 2026-12-03 — Classifier chain remembers failures, honest comparator log, sidecar fixes
+
+Bugfix-only patch (owner decision: no new config key, command or changed
+default). The published 2.0.1 is cut from the release tag only (AGENTS.md §1 —
+no publish without the owner's explicit release approval).
 
 ### Fixed
 
@@ -11,10 +15,11 @@
   HTTP 400 on 21 classifications in a row, two others timed out for 15 s each,
   every time. In the discovery and static-free-model tiers the chain now
   remembers failures: a candidate that fails twice in a row (HTTP error,
-  timeout, empty or missing reply, dropped connection) is skipped until its
+  timeout, empty reply, dropped connection) is skipped until its
   record decays (15 min), and a success resets the count. The memory is the
   classifier's own (`classifier_health`), so it never changes how a model is
-  ranked for routing; rate limits (429), router-side programming errors and the
+  ranked for routing; rate limits (429), router-side errors (a programming
+  TypeError, a missing host seam) and the
   detached comparator and momentum-observation runs do not count, and the chain
   is never filtered down to nothing. Probed, user-configured
   (`classifier.cloud.candidates`) and pinned lists are unchanged.
