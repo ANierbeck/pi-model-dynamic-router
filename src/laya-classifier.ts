@@ -215,7 +215,11 @@ export async function probeLaya(endpoint: string, timeoutMs: number): Promise<bo
     }
     return true;
   } catch (err) {
-    markUnavailable(err instanceof Error ? err.message : textOf(err));
+    const message = err instanceof Error ? err.message : textOf(err);
+    markUnavailable(message);
+    warnLog(
+      `[router] integrations.laya: probe failed — ${message}; the chain decides until the next probe`
+    );
     return false;
   }
 }
