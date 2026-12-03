@@ -36,7 +36,11 @@ import {
   isRouterSideError,
   PROBE_TIMEOUT_MS,
 } from './classifier-cloud-probe.ts';
-import { recordModelFailure, recordModelSuccess } from './model-health.ts';
+import {
+  isClassifierUnhealthy,
+  recordClassifierFailure,
+  recordClassifierSuccess,
+} from './model-health.ts';
 import {
   LOCAL_CLASSIFIER_TIMEOUT_MS,
   NO_SCHEMA_MARKER,
@@ -1332,13 +1336,27 @@ async function classifyPromptUncounted(
         source = 'static-free';
       }
       // The lazy tiers stand in for the scan-time probe, so they learn like it:
-      // a candidate that keeps failing is fed into model-health and skipped by
-      // the next classification (selectClassifierCandidates drops unhealthy
-      // refs). Without this, a model that never works (HTTP 400 every time, or
-      // a 15 s timeout) is retried on EVERY classification — seen live
+      // a candidate that keeps failing is remembered and skipped by the next
+      // classification. Without this, a model that never works (HTTP 400 every
+      // time, or a 15 s timeout) is retried on EVERY classification — seen live
       // 2026-12-03. Probed, user-configured and pinned lists stay untouched:
       // the probe owns the first, the user decides the others.
-      const learnsHealth = source === 'discovered' || source === 'static-free';
+      //
+      // The memory is the CLASSIFIER store, not the routing health that
+      // Router.resolve() reads: a model can be a poor classifier and a fine
+      // chat model, and a classification outcome must never move a routing
+      // decision (PR #229 review). The same goes for the detached comparator
+      // and observation runs: they only log an answer, so they neither learn
+      // nor forget.
+      const learnsHealth =
+        (source === 'discovered' || source === 'static-free') && !callSource.getStore()?.comparator;
+      if (source === 'discovered' || source === 'static-free') {
+        // Skip the known-bad candidates — but never empty the chain: when every
+        // candidate is known bad the list stays whole (a retry beats a silent
+        // outage, and the entries decay after HEALTH_DECAY_MS anyway).
+        const usable = modelsToTry.filter((ref) => !isClassifierUnhealthy(cache, ref));
+        if (usable.length > 0) modelsToTry = usable;
+      }
       // Pinned cloud classifier (classifier.cloud.model):
       // tried FIRST — before the probe-verified list — so a user-pinned
       // (e.g. subscription-covered) model classifies deterministically. The
@@ -1383,6 +1401,9 @@ async function classifyPromptUncounted(
         const t0 = Date.now();
         const trace = callSource.getStore()?.trace;
         const learn = learnsHealth && modelRef !== pinnedCloudModel;
+        // A provider rate limit resets in minutes: the model is not broken, so
+        // it is not remembered as a bad classifier.
+        const countsAgainst = (message: string): boolean => classifyError(message) !== 'http-429';
         try {
           const model = findModel(modelRef);
           if (!model) {
@@ -1438,6 +1459,7 @@ async function classifyPromptUncounted(
               ms: Date.now() - t0,
             });
             warnLog(`[classifier] Cloud model ${modelRef} resolved no completion`);
+            if (learn) recordClassifierFailure(cache, modelRef);
             continue;
           }
           if (result.errorMessage || result.stopReason === 'error') {
@@ -1448,7 +1470,9 @@ async function classifyPromptUncounted(
               ms: Date.now() - t0,
             });
             warnLog(`[classifier] Cloud model ${modelRef} failed`, result.errorMessage ?? 'error');
-            if (learn) recordModelFailure(cache, modelRef);
+            if (learn && countsAgainst(result.errorMessage ?? 'error')) {
+              recordClassifierFailure(cache, modelRef);
+            }
             continue;
           }
           // AssistantMessage.content is an array of TextContent | ThinkingContent
@@ -1475,7 +1499,7 @@ async function classifyPromptUncounted(
                 ms: Date.now() - t0,
               });
               warnLog(`[classifier] Cloud model ${modelRef} returned an empty reply`);
-              if (learn) recordModelFailure(cache, modelRef);
+              if (learn) recordClassifierFailure(cache, modelRef);
               continue;
             }
             throw new Error(`Invalid format from cloud model ${modelRef}`);
@@ -1518,13 +1542,13 @@ async function classifyPromptUncounted(
               );
               trace?.chain.push({ ref: modelRef, outcome: 'ok', ms: Date.now() - t0 });
               noteSource(`cloud:${modelRef}`);
-              if (learn) recordModelSuccess(cache, modelRef);
+              if (learn) recordClassifierSuccess(cache, modelRef);
               return hint;
             }
             routerLog(`[classifier] Cloud model ${modelRef} succeeded (via pi completeSimple)`);
             trace?.chain.push({ ref: modelRef, outcome: 'ok', ms: Date.now() - t0 });
             noteSource(`cloud:${modelRef}`);
-            if (learn) recordModelSuccess(cache, modelRef);
+            if (learn) recordClassifierSuccess(cache, modelRef);
             return applyConfidenceGate(parsed as ClassificationResult, context.lastCategory);
           }
           // Structurally parseable but not a valid classification (unknown
@@ -1540,7 +1564,7 @@ async function classifyPromptUncounted(
             why: 'invalid-category',
             ms: Date.now() - t0,
           });
-          if (learn) recordModelFailure(cache, modelRef);
+          if (learn) recordClassifierFailure(cache, modelRef);
         } catch (cloudError) {
           // Spurious-HINT / unusable-HINT / invalid-format throws land here
           // too; classifyError never stores the raw body (it can echo
@@ -1555,7 +1579,13 @@ async function classifyPromptUncounted(
           warnLog(`[classifier] Cloud model ${modelRef} failed`, (cloudError as Error).message);
           // A TypeError and friends are the router's own bug, not evidence
           // about the model (precedent 2026-11-17, see isRouterSideError).
-          if (learn && !isRouterSideError(cloudError)) recordModelFailure(cache, modelRef);
+          if (
+            learn &&
+            !isRouterSideError(cloudError) &&
+            countsAgainst(String((cloudError as Error)?.message ?? cloudError))
+          ) {
+            recordClassifierFailure(cache, modelRef);
+          }
         } finally {
           if (candidateTimer) clearTimeout(candidateTimer);
         }
@@ -1615,8 +1645,12 @@ async function classifyPromptUncounted(
       // the route was already decided by Laya, so an unanswered chain is routine
       // on a free tier (429, timeouts) and not a routing failure. At error level
       // it read like one - 90 of 107 such lines in the owner's log were this.
+      // A momentum observation (holder.observe) was routed by the inherited
+      // previous category, not by Laya.
       routerLog(
-        '[classifier] background comparator: Ollama and cloud models failed — no classifier answered (the route was decided by Laya)'
+        callSource.getStore()?.observe
+          ? '[classifier] momentum observation: Ollama and cloud models failed — no classifier answered (the route was decided by the previous category)'
+          : '[classifier] background comparator: Ollama and cloud models failed — no classifier answered (the route was decided by Laya)'
       );
     } else {
       errorLog('[classifier] Ollama and cloud models failed — returning fallback');
@@ -1643,10 +1677,17 @@ async function classifyPromptUncounted(
       ? 'observation-comparator'
       : 'comparator';
     void (async (): Promise<void> => {
-      const holder: { source: string | null; trace: ClassificationTrace; comparator?: boolean } = {
+      const holder: {
+        source: string | null;
+        trace: ClassificationTrace;
+        comparator?: boolean;
+        observe?: boolean;
+      } = {
         source: null,
         trace: newTrace(),
         comparator: true,
+        // Keeps the chain's diagnostics truthful inside a momentum observation.
+        ...(comparatorStage === 'observation-comparator' ? { observe: true } : {}),
       };
       try {
         await callSource.run(holder, async () => {

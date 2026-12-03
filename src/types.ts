@@ -587,6 +587,8 @@ export interface Cache {
    * See src/model-health.ts. Failures decay after HEALTH_DECAY_MS (15 min).
    */
   model_health?: Record<string, { fails: number; last_fail: number }>;
+  /** Classifier-chain health, kept apart from `model_health` (routing). */
+  classifier_health?: Record<string, { fails: number; last_fail: number }>;
   /**
    * Local models that answered a classifier call with HTTP 501
    * "structured output is unavailable" (e.g. Ollama's MLX backend rejects

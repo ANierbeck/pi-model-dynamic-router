@@ -165,7 +165,8 @@ const VALID_CATEGORY_SET: readonly string[] = VALID_CATEGORIES;
  * `errorMessage`/`stopReason: 'error'`; a JavaScript programming error
  * (TypeError, RangeError, ReferenceError) reaching the probe means the router
  * wired something wrong — punishing the model for it hides the defect behind a
- * 7-day block. Transport errors (plain `Error`) keep counting.
+ * 7-day block. Transport errors (plain `Error`, and the `TypeError: fetch failed`
+ * that undici raises for a dropped connection) keep counting.
  *
  * The precedent (2026-11-17): `completeSimple` was detached from pi's
  * ModelRuntime, so `this` was undefined and every configured candidate threw
@@ -174,7 +175,14 @@ const VALID_CATEGORY_SET: readonly string[] = VALID_CATEGORIES;
  */
 export function isRouterSideError(e: unknown): boolean {
   const name = (e as { name?: unknown } | null | undefined)?.name;
-  return name === 'TypeError' || name === 'RangeError' || name === 'ReferenceError';
+  if (name === 'TypeError') {
+    // undici/fetch reports a transport failure (DNS, connection reset, TLS) as
+    // `TypeError: fetch failed` — that is the provider's reach, not our bug.
+    const raw = (e as { message?: unknown }).message;
+    const message = typeof raw === 'string' ? raw : '';
+    return !/^(fetch failed|failed to fetch|network error|terminated)\b/i.test(message);
+  }
+  return name === 'RangeError' || name === 'ReferenceError';
 }
 
 export const PROBE_SIGNATURE: string = ((): string => {

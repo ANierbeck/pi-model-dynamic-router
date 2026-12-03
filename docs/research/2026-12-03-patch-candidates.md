@@ -96,3 +96,21 @@ them after two failures. No separate change.
 - `claude-bridge` empty responses (a known symptom of the 5-hour limit).
 - The 429s from `google/gemma-4-*:free` and `baidu/ernie-5.5-flash-preview:free`
   (provider rate limits; the chain advances correctly).
+
+## PR #229 review round (red-first)
+
+Sourcery found six defects in the first fix; all were reproduced red against
+`dc173a3` before the second commit (`test/classifier-cloud-path-defects.test.ts`
+D6, `test/laya-chain.test.ts`, `test/classifier-probe-this-binding.test.ts`):
+
+| Finding | Red evidence | Fix |
+| --- | --- | --- |
+| Classifier outcomes moved the routing health | `isClassifierUnhealthy is not a function` | own `classifier_health` store |
+| Detached comparator taught the chain | 2 provider calls instead of 3 | comparator holder never learns |
+| Static-free tier kept retrying | `expected 4 to be 2` | unhealthy filter covers both lazy tiers |
+| Missing completion never counted | `expected 4 to be 2` | `!result` records a failure |
+| `TypeError: fetch failed` read as router bug | `expected true to be false` | `isRouterSideError` exempts transport TypeErrors |
+| Momentum observation blamed on Laya | wording assertion | `observe` flag reaches the nested holder |
+
+Two guards added on the way, red first: a 429 does not count (`expected 2 to be
+4`), and the filter never empties the chain (`expected 8 calls, got 4`).

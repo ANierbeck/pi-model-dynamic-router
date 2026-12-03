@@ -15,7 +15,12 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { PROBE_SIGNATURE } from '../src/classifier-cloud-probe.ts';
-import { UNHEALTHY_AT, isUnhealthy } from '../src/model-health.ts';
+import {
+  UNHEALTHY_AT,
+  failureStreak,
+  isClassifierUnhealthy,
+  recordModelFailure,
+} from '../src/model-health.ts';
 import { classifyPrompt } from '../src/content-classifier.ts';
 import type { Config, Cache } from '../src/types.ts';
 import { callOllama, isOllamaAvailable } from '../src/ollama-utils.ts';
@@ -298,6 +303,95 @@ describe('cloud chain: a candidate that never works is not retried forever', () 
     expect(d6Calls(completeSimple, 'bad-model')).toBe(6);
   });
 
+  // PR #229 review (Sourcery): classifier outcomes must not move the ROUTING
+  // health that Router.resolve() reads. A model can be a poor classifier (it
+  // needs tools, it is slow) and a fine chat model, or the other way round.
+  it('keeps classifier health apart from routing health', async () => {
+    const cache = d6LazyCache();
+    recordModelFailure(cache, 'prov/good-model'); // one routing failure on record
+    const completeSimple = d6Router(() => Promise.resolve(http400));
+    for (let i = 0; i < UNHEALTHY_AT + 1; i++) {
+      await d6Classify(`separate-store run ${i} with distinct text`, { cache, completeSimple });
+    }
+    expect(isClassifierUnhealthy(cache, 'prov/bad-model')).toBe(true); // it learned ...
+    expect(failureStreak(cache, 'prov/bad-model')).toBe(0); // ... but routing never heard of it
+    // A classifier success must not wipe the routing failure streak either.
+    expect(failureStreak(cache, 'prov/good-model')).toBe(1);
+  });
+
+  it('does not count a rate limit (429) against the candidate', async () => {
+    const cache = d6LazyCache();
+    const http429 = {
+      content: [],
+      stopReason: 'error',
+      errorMessage: '429: {"message":"Provider returned error","code":429}',
+    };
+    const completeSimple = d6Router(() => Promise.resolve(http429));
+    for (let i = 0; i < UNHEALTHY_AT + 2; i++) {
+      await d6Classify(`rate-limit run ${i} with distinct text`, { cache, completeSimple });
+    }
+    // A quota that resets in minutes is not a dead model: tried every time.
+    expect(d6Calls(completeSimple, 'bad-model')).toBe(UNHEALTHY_AT + 2);
+  });
+
+  it('never filters the chain down to nothing', async () => {
+    const cache = d6LazyCache();
+    const completeSimple = vi.fn().mockResolvedValue(http400); // EVERY candidate is dead
+    for (let i = 0; i < UNHEALTHY_AT + 2; i++) {
+      await d6Classify(`all-dead run ${i} with distinct text`, { cache, completeSimple });
+    }
+    // Once both are known bad the list is kept whole rather than emptied, so
+    // the chain still tries (a total silent outage is worse than a retry).
+    expect(completeSimple).toHaveBeenCalledTimes(2 * (UNHEALTHY_AT + 2));
+  });
+
+  it('a completion that resolves to nothing counts as a failure', async () => {
+    const cache = d6LazyCache();
+    const completeSimple = d6Router(() => Promise.resolve(undefined)); // host seam missing
+    for (let i = 0; i < UNHEALTHY_AT + 2; i++) {
+      await d6Classify(`no-completion run ${i} with distinct text`, { cache, completeSimple });
+    }
+    expect(d6Calls(completeSimple, 'bad-model')).toBe(UNHEALTHY_AT);
+  });
+
+  it('a dropped connection (TypeError: fetch failed) counts, a programming TypeError does not', async () => {
+    const transport = d6LazyCache();
+    const dropped = d6Router(() => Promise.reject(new TypeError('fetch failed')));
+    for (let i = 0; i < UNHEALTHY_AT + 2; i++) {
+      await d6Classify(`transport run ${i} with distinct text`, {
+        cache: transport,
+        completeSimple: dropped,
+      });
+    }
+    expect(d6Calls(dropped, 'bad-model')).toBe(UNHEALTHY_AT);
+
+    const ours = d6LazyCache();
+    const bug = d6Router(() =>
+      Promise.reject(new TypeError("Cannot read properties of undefined (reading 'streamSimple')"))
+    );
+    for (let i = 0; i < UNHEALTHY_AT + 2; i++) {
+      await d6Classify(`router-bug run ${i} with distinct text`, {
+        cache: ours,
+        completeSimple: bug,
+      });
+    }
+    expect(d6Calls(bug, 'bad-model')).toBe(UNHEALTHY_AT + 2); // the model is not blamed
+  });
+
+  it('skips an unhealthy configured free model in the static-free tier too', async () => {
+    // No scan data at all: the chain falls to the configured free_models list.
+    const cache = {} as any;
+    const cfg = {
+      providers: { prov: { free_models: ['prov/bad-model', 'prov/good-model'] } },
+    } as any;
+    const completeSimple = d6Router(() => Promise.resolve(http400));
+    for (let i = 0; i < UNHEALTHY_AT + 2; i++) {
+      await d6Classify(`static-free run ${i} with distinct text`, { cache, cfg, completeSimple });
+    }
+    expect(d6Calls(completeSimple, 'bad-model')).toBe(UNHEALTHY_AT);
+    expect(d6Calls(completeSimple, 'good-model')).toBe(UNHEALTHY_AT + 2);
+  });
+
   it('leaves a probed list alone (the probe already owns its health)', async () => {
     const cache = {
       classifier_cloud_models: ['prov/bad-model', 'prov/good-model'],
@@ -308,7 +402,7 @@ describe('cloud chain: a candidate that never works is not retried forever', () 
       await d6Classify(`probed run ${i} with distinct text`, { cache, completeSimple });
     }
     expect(d6Calls(completeSimple, 'bad-model')).toBe(UNHEALTHY_AT + 2);
-    expect(isUnhealthy(cache, 'prov/bad-model')).toBe(false); // health store untouched
+    expect(isClassifierUnhealthy(cache, 'prov/bad-model')).toBe(false); // health store untouched
   });
 
   it('leaves a user-configured list alone (the user decides which models may see prompts)', async () => {
@@ -322,6 +416,6 @@ describe('cloud chain: a candidate that never works is not retried forever', () 
       });
     }
     expect(d6Calls(completeSimple, 'bad-model')).toBe(UNHEALTHY_AT + 2);
-    expect(isUnhealthy(cache, 'prov/bad-model')).toBe(false); // health store untouched
+    expect(isClassifierUnhealthy(cache, 'prov/bad-model')).toBe(false); // health store untouched
   });
 });

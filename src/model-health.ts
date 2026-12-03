@@ -32,17 +32,22 @@ export const HEALTH_DECAY_MS = 15 * 60_000; // 15 minutes
 /** At or above this many consecutive failures a model is considered unhealthy. */
 export const UNHEALTHY_AT = 2;
 
-function store(cache: Cache): Record<string, HealthRecord> {
-  const c = cache as Cache & { model_health?: Record<string, HealthRecord> };
-  c.model_health ??= {};
-  return c.model_health;
+type HealthKey = 'model_health' | 'classifier_health';
+
+function store(cache: Cache, key: HealthKey = 'model_health'): Record<string, HealthRecord> {
+  const c = cache as Cache & Partial<Record<HealthKey, Record<string, HealthRecord>>>;
+  c[key] ??= {};
+  return c[key];
 }
 
 /**
  * Records a failed request (empty response, timeout, rate limit) for a ref.
  */
 export function recordModelFailure(cache: Cache, ref: string): void {
-  const h = store(cache);
+  recordFailure(store(cache), ref);
+}
+
+function recordFailure(h: Record<string, HealthRecord>, ref: string): void {
   const prev = h[ref];
   const fails = isStale(prev) ? 1 : (prev?.fails ?? 0) + 1;
   h[ref] = { fails, last_fail: Date.now() };
@@ -96,4 +101,29 @@ export function demoteUnhealthy(cache: Cache, refs: string[]): string[] {
   // Fewest failures first among the demoted ones; ties keep quality order.
   unhealthy.sort((a, b) => failureStreak(cache, a) - failureStreak(cache, b));
   return [...healthy, ...unhealthy];
+}
+
+// ── Classifier health ─────────────────────────────────────────────────────
+//
+// The lazy classifier chain (src/content-classifier.ts) learns which
+// candidates keep failing, but in its OWN store. A model that is a poor
+// classifier (it needs a `tools` array, it is slow) can be a fine chat model,
+// and a classifier success must not wipe a routing failure streak — so the
+// routing health above (read by Router.resolve) never hears about classifier
+// outcomes. Same decay and threshold as routing health.
+
+/** Records a failed classification request for a ref (classifier store only). */
+export function recordClassifierFailure(cache: Cache, ref: string): void {
+  recordFailure(store(cache, 'classifier_health'), ref);
+}
+
+/** Records a successful classification — clears the classifier failure streak. */
+export function recordClassifierSuccess(cache: Cache, ref: string): void {
+  delete store(cache, 'classifier_health')[ref];
+}
+
+/** True when the ref failed classification often enough, recently enough, to skip it. */
+export function isClassifierUnhealthy(cache: Cache, ref: string): boolean {
+  const rec = store(cache, 'classifier_health')[ref];
+  return !isStale(rec) && (rec?.fails ?? 0) >= UNHEALTHY_AT;
 }
