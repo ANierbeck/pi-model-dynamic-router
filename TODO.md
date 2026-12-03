@@ -29,6 +29,12 @@
   `docs/plans/2026-12-03-side-call-cost-in-footer.md` is NOT in 2.0.1, target
   2.1.0). No release action without the owner's
   go naming 2.0.1 (AGENTS §1).
+- 🟡 **2.1.0 follow-up (release review 2026-12-03)**: scan-time probe quality
+  failures (`probeAndCache`, `src/classifier-cloud-probe.ts`) still call
+  `recordModelFailure`, i.e. a poor classifier that is a fine chat model is
+  demoted in routing groups for up to 15 min. Move them to `classifier_health`
+  and let `selectClassifierCandidates` read both stores. A behaviour change, so
+  not a patch; needs its own plan (§11) next to the C2 upstream-cause work.
 
 ### 🟢 **Lint burn-down (gate shipped 2026-11-04, baseline 0 — DONE 2026-11-08)**
 

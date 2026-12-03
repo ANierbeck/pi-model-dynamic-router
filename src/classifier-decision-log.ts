@@ -44,6 +44,8 @@ export interface DecisionAttempt {
 export function classifyError(raw: string): DecisionAttempt['why'] {
   const s = raw.toLowerCase();
   if (/abort|timeout|timed out|etimedout|deadline/.test(s)) return 'timeout';
+  // "quota" is read as a transient limit (the chain exempts it from health
+  // learning); a permanently exhausted quota is retried on every classification.
   if (/\b429\b|rate limit|quota/.test(s)) return 'http-429';
   if (/\b40[0-9]\b|\b41[0-9]\b|\b42[0-9]\b/.test(s)) return 'http-4xx';
   if (/\b5[0-9][0-9]\b|internal server|upstream/.test(s)) return 'http-5xx';

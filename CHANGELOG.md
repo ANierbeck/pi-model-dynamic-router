@@ -15,10 +15,11 @@ no publish without the owner's explicit release approval).
   HTTP 400 on 21 classifications in a row, two others timed out for 15 s each,
   every time. In the discovery and static-free-model tiers the chain now
   remembers failures: a candidate that fails twice in a row (HTTP error,
-  timeout, empty or missing reply, dropped connection) is skipped until its
+  timeout, empty reply, dropped connection) is skipped until its
   record decays (15 min), and a success resets the count. The memory is the
   classifier's own (`classifier_health`), so it never changes how a model is
-  ranked for routing; rate limits (429), router-side programming errors and the
+  ranked for routing; rate limits (429), router-side errors (a programming
+  TypeError, a missing host seam) and the
   detached comparator and momentum-observation runs do not count, and the chain
   is never filtered down to nothing. Probed, user-configured
   (`classifier.cloud.candidates`) and pinned lists are unchanged.

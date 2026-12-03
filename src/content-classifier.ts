@@ -1451,6 +1451,8 @@ async function classifyPromptUncounted(
           // The wiring's reach-through resolves undefined when the host
           // seam is missing (pinned inert, not throwing) — fail this
           // candidate readably instead of crashing on the property access.
+          // A missing host seam is router-side, so it is not recorded against
+          // the model (same principle as the programming TypeError below).
           if (!result) {
             trace?.chain.push({
               ref: modelRef,
@@ -1459,7 +1461,6 @@ async function classifyPromptUncounted(
               ms: Date.now() - t0,
             });
             warnLog(`[classifier] Cloud model ${modelRef} resolved no completion`);
-            if (learn) recordClassifierFailure(cache, modelRef);
             continue;
           }
           if (result.errorMessage || result.stopReason === 'error') {
