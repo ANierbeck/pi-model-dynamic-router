@@ -15,6 +15,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { PROBE_SIGNATURE } from '../src/classifier-cloud-probe.ts';
+import { UNHEALTHY_AT, isUnhealthy } from '../src/model-health.ts';
 import { classifyPrompt } from '../src/content-classifier.ts';
 import type { Config, Cache } from '../src/types.ts';
 import { callOllama, isOllamaAvailable } from '../src/ollama-utils.ts';
@@ -194,5 +195,133 @@ describe('D5 — classification cache', () => {
     expect(first).toMatchObject({ category: 'code_complex' });
     const second = await classifyPrompt(prompt, { ...base, context: { lastCategory: 'standard' } });
     expect(second).toMatchObject({ category: 'standard' });
+  });
+});
+
+// D6 (2.0.1, docs/research/2026-12-03-patch-candidates.md, C2/C3). Live
+// evidence 2026-12-03: the scan-time probe saw a registry that predates Pi's
+// background OpenRouter refresh, skipped newly listed free models and cached an
+// EMPTY verified list. The runtime chain then ran in `discovered` mode (the
+// "lazy probe") and retried the models that never work on EVERY classification:
+// `scaledown/toolcall:free` answered HTTP 400 21 times, `recursive/flint-*`
+// timed out at 15 s several times in a row. The probe feeds such failures into
+// model-health; the chain never did. Contract: in the lazy (`discovered` /
+// `static-free`) modes a candidate that fails UNHEALTHY_AT times in a row is
+// skipped by the next classification and a success resets its streak. Probed,
+// user-configured and pinned lists are unchanged.
+
+const d6Model = { id: 'm', provider: 'prov' };
+const d6Answer = {
+  content: [
+    {
+      type: 'text',
+      text: JSON.stringify({ category: 'simple', reason: 'from the good one', confidence: 0.9 }),
+    },
+  ],
+  stopReason: 'stop',
+};
+const http400 = {
+  content: [],
+  stopReason: 'error',
+  errorMessage: '400: {"message":"The model requires a non-empty \'tools\' array"}',
+};
+
+/** A cache with two discoverable $0 candidates and NO probe result (lazy mode). */
+const d6LazyCache = (): any => ({
+  available_models: [
+    { provider: 'prov', id: 'bad-model', cost_per_m: 0 },
+    { provider: 'prov', id: 'good-model', cost_per_m: 0 },
+  ],
+});
+
+/** Routes by model id: `bad-model` runs `onBad`, everything else answers. */
+const d6Router = (onBad: () => unknown) =>
+  vi.fn().mockImplementation((model: { id: string }) => {
+    return model.id === 'bad-model' ? onBad() : Promise.resolve(d6Answer);
+  });
+const d6FindByRef = (ref: string) => {
+  const id = ref.slice(ref.indexOf('/') + 1);
+  return { ...d6Model, id };
+};
+const d6Calls = (fn: ReturnType<typeof vi.fn>, id: string): number =>
+  fn.mock.calls.filter((c) => (c[0] as { id: string }).id === id).length;
+
+const d6Classify = (prompt: string, extra: Record<string, unknown>) =>
+  classifyPrompt(prompt, {
+    allowCloudChain: true,
+    cfg: {} as any,
+    findModel: d6FindByRef,
+    cloudTimeoutMs: 30,
+    ...extra,
+  } as any);
+
+describe('cloud chain: a candidate that never works is not retried forever', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(isOllamaAvailable).mockResolvedValue(false);
+  });
+
+  it('skips a discovered candidate after UNHEALTHY_AT consecutive provider errors', async () => {
+    const cache = d6LazyCache();
+    const completeSimple = d6Router(() => Promise.resolve(http400));
+    for (let i = 0; i < UNHEALTHY_AT + 3; i++) {
+      const r = await d6Classify(`provider-error run ${i} with distinct text`, {
+        cache,
+        completeSimple,
+      });
+      expect(r).toMatchObject({ reason: 'from the good one' });
+    }
+    // Tried until it was known bad, then never again.
+    expect(d6Calls(completeSimple, 'bad-model')).toBe(UNHEALTHY_AT);
+    expect(d6Calls(completeSimple, 'good-model')).toBe(UNHEALTHY_AT + 3);
+  });
+
+  it('counts a timeout as a failure too', async () => {
+    const cache = d6LazyCache();
+    const completeSimple = d6Router(() => new Promise(() => {})); // hangs
+    for (let i = 0; i < UNHEALTHY_AT + 2; i++) {
+      await d6Classify(`timeout run ${i} with distinct text`, { cache, completeSimple });
+    }
+    expect(d6Calls(completeSimple, 'bad-model')).toBe(UNHEALTHY_AT);
+  });
+
+  it('a success resets the streak (fail, ok, fail does not make it unhealthy)', async () => {
+    const cache = d6LazyCache();
+    let n = 0;
+    // bad-model alternates: fail, answer, fail, answer, ... — never 2 in a row.
+    const completeSimple = d6Router(() => Promise.resolve(n++ % 2 === 0 ? http400 : d6Answer));
+    for (let i = 0; i < 6; i++) {
+      await d6Classify(`alternating run ${i} with distinct text`, { cache, completeSimple });
+    }
+    // Tried in EVERY run: its streak never reaches UNHEALTHY_AT. Without the
+    // reset on success the second failure (run 3) would already skip it.
+    expect(d6Calls(completeSimple, 'bad-model')).toBe(6);
+  });
+
+  it('leaves a probed list alone (the probe already owns its health)', async () => {
+    const cache = {
+      classifier_cloud_models: ['prov/bad-model', 'prov/good-model'],
+      classifier_cloud_probe_sig: PROBE_SIGNATURE,
+    } as any;
+    const completeSimple = d6Router(() => Promise.resolve(http400));
+    for (let i = 0; i < UNHEALTHY_AT + 2; i++) {
+      await d6Classify(`probed run ${i} with distinct text`, { cache, completeSimple });
+    }
+    expect(d6Calls(completeSimple, 'bad-model')).toBe(UNHEALTHY_AT + 2);
+    expect(isUnhealthy(cache, 'prov/bad-model')).toBe(false); // health store untouched
+  });
+
+  it('leaves a user-configured list alone (the user decides which models may see prompts)', async () => {
+    const cache = d6LazyCache();
+    const completeSimple = d6Router(() => Promise.resolve(http400));
+    for (let i = 0; i < UNHEALTHY_AT + 2; i++) {
+      await d6Classify(`configured run ${i} with distinct text`, {
+        cache,
+        completeSimple,
+        cloudCandidates: ['prov/bad-model', 'prov/good-model'],
+      });
+    }
+    expect(d6Calls(completeSimple, 'bad-model')).toBe(UNHEALTHY_AT + 2);
+    expect(isUnhealthy(cache, 'prov/bad-model')).toBe(false); // health store untouched
   });
 });

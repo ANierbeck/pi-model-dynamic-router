@@ -421,6 +421,28 @@ describe('active mode + background comparator (compare_in_background)', () => {
     expect(cacheRec?.final.category).toBe('design');
   });
 
+  // 2.0.1 patch candidate C1 (docs/research/2026-12-03-patch-candidates.md):
+  // 90 of 107 'returning fallback' error lines in the owner's router.log came
+  // from THIS detached chain failing (free tiers 429/timing out) while Laya had
+  // already decided the route. The line read like a routing failure.
+  it('a failing comparator chain is not logged as a routing fallback', async () => {
+    vi.mocked(isOllamaAvailable).mockResolvedValue(false); // the replaced chain has no answer
+    const error = vi.spyOn(loggerModule, 'errorLog');
+    const info = vi.spyOn(loggerModule, 'routerLog');
+    const r = await run(
+      'Draft the module boundaries for the billing service comparator-fails',
+      cfg({ compare_in_background: true })
+    );
+    expect(r).toMatchObject({ category: 'design' }); // Laya decided
+    await waitFor(() => records().some((rec) => rec.stage === 'comparator'));
+    const cmp = records().find((rec) => rec.stage === 'comparator');
+    expect(cmp.final.category).toBe('continue'); // the record keeps the fact
+    const errors = error.mock.calls.map((c) => String(c[0]));
+    expect(errors.some((m) => m.includes('returning fallback'))).toBe(false);
+    const infos = info.mock.calls.map((c) => String(c[0]));
+    expect(infos.some((m) => /comparator/.test(m) && /no classifier answered/.test(m))).toBe(true);
+  });
+
   it('no comparator unless compare_in_background is set', async () => {
     await run('Draft the module boundaries for the billing service sigma', cfg());
     expect(callOllama).not.toHaveBeenCalled();

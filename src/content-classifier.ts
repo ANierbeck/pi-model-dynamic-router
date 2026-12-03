@@ -33,8 +33,10 @@ import {
   getCachedCloudModels,
   selectClassifierCandidates,
   hasProbedCloudChain,
+  isRouterSideError,
   PROBE_TIMEOUT_MS,
 } from './classifier-cloud-probe.ts';
+import { recordModelFailure, recordModelSuccess } from './model-health.ts';
 import {
   LOCAL_CLASSIFIER_TIMEOUT_MS,
   NO_SCHEMA_MARKER,
@@ -1329,6 +1331,14 @@ async function classifyPromptUncounted(
         modelsToTry = discovery.getFreeModels();
         source = 'static-free';
       }
+      // The lazy tiers stand in for the scan-time probe, so they learn like it:
+      // a candidate that keeps failing is fed into model-health and skipped by
+      // the next classification (selectClassifierCandidates drops unhealthy
+      // refs). Without this, a model that never works (HTTP 400 every time, or
+      // a 15 s timeout) is retried on EVERY classification — seen live
+      // 2026-12-03. Probed, user-configured and pinned lists stay untouched:
+      // the probe owns the first, the user decides the others.
+      const learnsHealth = source === 'discovered' || source === 'static-free';
       // Pinned cloud classifier (classifier.cloud.model):
       // tried FIRST — before the probe-verified list — so a user-pinned
       // (e.g. subscription-covered) model classifies deterministically. The
@@ -1372,6 +1382,7 @@ async function classifyPromptUncounted(
         let candidateTimer: ReturnType<typeof setTimeout> | null = null;
         const t0 = Date.now();
         const trace = callSource.getStore()?.trace;
+        const learn = learnsHealth && modelRef !== pinnedCloudModel;
         try {
           const model = findModel(modelRef);
           if (!model) {
@@ -1437,6 +1448,7 @@ async function classifyPromptUncounted(
               ms: Date.now() - t0,
             });
             warnLog(`[classifier] Cloud model ${modelRef} failed`, result.errorMessage ?? 'error');
+            if (learn) recordModelFailure(cache, modelRef);
             continue;
           }
           // AssistantMessage.content is an array of TextContent | ThinkingContent
@@ -1463,6 +1475,7 @@ async function classifyPromptUncounted(
                 ms: Date.now() - t0,
               });
               warnLog(`[classifier] Cloud model ${modelRef} returned an empty reply`);
+              if (learn) recordModelFailure(cache, modelRef);
               continue;
             }
             throw new Error(`Invalid format from cloud model ${modelRef}`);
@@ -1505,11 +1518,13 @@ async function classifyPromptUncounted(
               );
               trace?.chain.push({ ref: modelRef, outcome: 'ok', ms: Date.now() - t0 });
               noteSource(`cloud:${modelRef}`);
+              if (learn) recordModelSuccess(cache, modelRef);
               return hint;
             }
             routerLog(`[classifier] Cloud model ${modelRef} succeeded (via pi completeSimple)`);
             trace?.chain.push({ ref: modelRef, outcome: 'ok', ms: Date.now() - t0 });
             noteSource(`cloud:${modelRef}`);
+            if (learn) recordModelSuccess(cache, modelRef);
             return applyConfidenceGate(parsed as ClassificationResult, context.lastCategory);
           }
           // Structurally parseable but not a valid classification (unknown
@@ -1525,6 +1540,7 @@ async function classifyPromptUncounted(
             why: 'invalid-category',
             ms: Date.now() - t0,
           });
+          if (learn) recordModelFailure(cache, modelRef);
         } catch (cloudError) {
           // Spurious-HINT / unusable-HINT / invalid-format throws land here
           // too; classifyError never stores the raw body (it can echo
@@ -1537,6 +1553,9 @@ async function classifyPromptUncounted(
             ms: Date.now() - t0,
           });
           warnLog(`[classifier] Cloud model ${modelRef} failed`, (cloudError as Error).message);
+          // A TypeError and friends are the router's own bug, not evidence
+          // about the model (precedent 2026-11-17, see isRouterSideError).
+          if (learn && !isRouterSideError(cloudError)) recordModelFailure(cache, modelRef);
         } finally {
           if (candidateTimer) clearTimeout(candidateTimer);
         }
@@ -1591,7 +1610,17 @@ async function classifyPromptUncounted(
 
     // No classifier answered: the continue fallback (inheritPreviousCategory
     // carries the previous category over).
-    errorLog('[classifier] Ollama and cloud models failed — returning fallback');
+    if (callSource.getStore()?.comparator) {
+      // The DETACHED background chain of the live A/B (compare_in_background):
+      // the route was already decided by Laya, so an unanswered chain is routine
+      // on a free tier (429, timeouts) and not a routing failure. At error level
+      // it read like one - 90 of 107 such lines in the owner's log were this.
+      routerLog(
+        '[classifier] background comparator: Ollama and cloud models failed — no classifier answered (the route was decided by Laya)'
+      );
+    } else {
+      errorLog('[classifier] Ollama and cloud models failed — returning fallback');
+    }
     noteSource('fallback');
     return {
       category: 'continue',
