@@ -73,17 +73,21 @@ describe('dependency lock security (Dependabot #42-#45, #48, #51)', () => {
     ).toBe(pinned);
   });
 
-  // Dependabot #51 (minimatch >= 7.0.0, < 11.0.1, DoS via glob amplification).
-  // ESLint, typescript-estree and Stryker still depend on minimatch 10.x and
-  // no release of theirs allows 11, so the fix path is `overrides` (AGENTS.md
-  // section 10, third step). Dev-tool scope only: not bundled into dist.
-  it('resolves only patched minimatch (>= 11.0.1)', () => {
+  // Dependabot #51 (minimatch >= 7.0.0, < 11.0.1, DoS via glob amplification)
+  // and #53 (CVE-2026-140008, >= 11.0.0, <= 11.0.6, quadratic compile time for
+  // long wildcard patterns). ESLint, typescript-estree and Stryker still
+  // depend on minimatch 10.x and no release of theirs allows 11, so the fix
+  // path is `overrides` (AGENTS.md section 10, third step); the override
+  // floor also follows the pi host, which pins 11.0.9 since 1.8.0 and would
+  // otherwise be held back by a lower floor. Dev-tool scope only: not bundled
+  // into dist.
+  it('resolves only patched minimatch (>= 11.0.7)', () => {
     const versions = resolvedVersions('minimatch');
     expect(versions.length, 'minimatch must appear in the lockfile').toBeGreaterThan(0);
     for (const v of versions) {
       expect(
-        cmp(v, '11.0.1'),
-        `minimatch ${v} is below the patched 11.0.1 (the package.json override was dropped?)`
+        cmp(v, '11.0.7'),
+        `minimatch ${v} is below the patched 11.0.7 (the package.json override floor was lowered or dropped?)`
       ).toBeGreaterThanOrEqual(0);
     }
   });
