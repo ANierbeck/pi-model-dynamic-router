@@ -1,6 +1,6 @@
 # Side-call cost is missing from the router footer
 
-**Status:** proposed — 2026-12-03. Not started. Open decision 1 needs the owner before step 3.
+**Status:** proposed — 2026-12-03. Not started. Owner 2026-12-03: not in 2.0.1 (bugfix-only release); earliest target is a minor release (2.1.0, SemVer: visible behaviour change). Open decision 1 needs the owner before step 3.
 
 **Verified against:** `main` @ `07c9958` (PR #227 merged). pi-coding-agent 1.8.0:
 `dist/core/usage-totals.js` (`getUsageCostBreakdown`, tool-result bucket

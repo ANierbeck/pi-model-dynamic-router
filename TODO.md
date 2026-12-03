@@ -24,9 +24,10 @@
 ## 🎯 **Prioritized Tasks (Next Steps)**
 
 - 🟡 **2.0.1 patch round — proposed (2026-12-03)**: `docs/plans/2026-12-03-patch-2.0.1.md`
-  (the `[Unreleased]` fixes, the side-call cost plan
-  `docs/plans/2026-12-03-side-call-cost-in-footer.md`, and the router-log defect
-  candidates C1–C3 to reproduce first). No release action without the owner's
+  (bugfix-only: the `[Unreleased]` fixes and the router-log defect candidates
+  C1–C3 to reproduce first; the side-call cost plan
+  `docs/plans/2026-12-03-side-call-cost-in-footer.md` is NOT in 2.0.1, target
+  2.1.0). No release action without the owner's
   go naming 2.0.1 (AGENTS §1).
 
 ### 🟢 **Lint burn-down (gate shipped 2026-11-04, baseline 0 — DONE 2026-11-08)**
