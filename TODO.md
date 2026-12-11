@@ -657,6 +657,15 @@ Pick up in a later round, each as its own plan where noted (§11):
   without one the standard chain of ADR 0032 runs. The data collection above
   continues in the owner's setup but does not block 2.0.0; the decision is
   recorded in the plan (`docs/plans/2026-10-25-laya-sole-classifier.md`).
+- 🟡 **Model switches force full history rebuilds in `pi-mistral-bridge`**
+  (`docs/plans/2026-11-28-bridge-rebuilds-on-model-switch.md`, proposed, under
+  discussion, no option chosen). Measured 2026-11-28: 18 switches into a bridge
+  model in ten days, 12 of them inside a turn, so a per-prompt sticky model
+  reaches at most a third (`docs/research/2026-11-28-bridge-model-switches.md`).
+  Owner objection to the sticky model: it keeps expensive models on cheap
+  follow-ups. The bridge side (resume per-model sessions, catch-up delta) was
+  handed to the bridge project on 2026-11-28; the router waits for its
+  measurement before options B/C.
 - 🟡 **Pi 1.8.0 alignment round — local, live session open (2026-12-03)**
   (branch `chore/pi-1.8.0-alignment`; report
   `docs/research/2026-12-03-pi-1.8.0-alignment.md`). The three pi
