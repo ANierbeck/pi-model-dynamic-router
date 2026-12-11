@@ -1,0 +1,50 @@
+name: Bug report
+description: Something does not work as documented.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do **not** paste prompts, session content, API keys or tokens. Debug logs
+        (`~/.pi/logs/router.log`) can contain prompt excerpts and tool results:
+        attach only the lines you have read and are happy to publish.
+        For a security problem, do not post details in a public issue.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Routing and model groups
+        - Classifier (Laya, cloud chain)
+        - Laya install or sidecar
+        - Commands or configuration
+        - Pi integration (footer, sessions, compaction)
+        - Not sure
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The smallest sequence that triggers it.
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: Router version, Pi (`pi --version`), Node.js, OS.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log excerpt
+      description: From `~/.pi/logs/router.log` or `laya-sidecar.log`. Redact prompt text.
+      render: shell

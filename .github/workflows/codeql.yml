@@ -1,0 +1,44 @@
+name: CodeQL
+
+# Static analysis of the TypeScript sources. Not a required check (the ruleset
+# requires `test` and `secret-scan`); findings appear under Security > Code
+# scanning. The weekly run catches new queries without a code change.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: '23 4 * * 1'
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v4
+        with:
+          languages: javascript-typescript
+          build-mode: none
+          # test/, spikes/ and docs are not shipped; the router sources and the
+          # Laya sidecar (bundled into dist/laya-sidecar.js) are what users run.
+          config: |
+            paths:
+              - src
+              - laya-sidecar/src
+              - index.ts
+            queries:
+              - uses: security-extended
+
+      - name: Analyze
+        uses: github/codeql-action/analyze@v4
+        with:
+          category: /language:javascript-typescript
