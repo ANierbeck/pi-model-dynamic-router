@@ -1,0 +1,35 @@
+name: Feature or behaviour change
+description: Propose something new, or a change to existing behaviour.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Describe the problem first, not only the solution. Changes to behaviour
+        usually need a plan (and a decision record) before code; see AGENTS.md
+        section 11 and 12.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem are you trying to solve?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What do you propose?
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives you considered
+  - type: dropdown
+    id: contribute
+    attributes:
+      label: Would you like to implement it?
+      options:
+        - Yes, after we agree on the approach
+        - No, I am only reporting it
+    validations:
+      required: true
