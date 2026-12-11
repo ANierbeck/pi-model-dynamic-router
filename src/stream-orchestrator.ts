@@ -1158,6 +1158,29 @@ export class StreamOrchestrator {
   ): Promise<void> {
     const ctx = this.ctx;
 
+    // Pre-release review t2 (Critical): with ZERO candidates the loop below
+    // runs zero times, allErrors stays empty and the tail's
+    // `if (allErrors.length > 0)` never fires — the proxy received no terminal
+    // event at all and Pi's drainStream waited forever (a silent hang).
+    // Reachable in production when every candidate of a group is on cooldown,
+    // blocked or unconfigured at selection time. Terminate explicitly.
+    if (candidates.length === 0) {
+      const where = groupName
+        ? `group "${groupName}"`
+        : label
+          ? `label "${label}"`
+          : 'this request';
+      const detail = `no eligible candidates for ${where} — every model is on cooldown, blocked, or unconfigured`;
+      errorLog(`[router] routing stopped: ${detail}`);
+      pushStreamError(
+        proxy,
+        `[router] Routing failed: ${detail}`,
+        `[router] routing failed: ${detail}`,
+        sourceModel
+      );
+      return;
+    }
+
     const allErrors: { ref: string; message: string }[] = [];
     const pushError = (ref: string, message: string): void => {
       allErrors.push({ ref, message });

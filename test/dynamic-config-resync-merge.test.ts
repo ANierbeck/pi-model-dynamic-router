@@ -77,6 +77,30 @@ describe('resyncDynamicFromStatic', () => {
     expect(dyn.best_quality_window).toBe(0.05);
   });
 
+  it('re-syncs the provider_breaker tuning fragment wholesale (pre-release review t1)', () => {
+    // The breaker tuning is user intent (resolveBreakerTuning reads the live
+    // cfg, provider-breaker.ts); without a RESYNC_KEYS entry a stale dynamic
+    // file kept it out of live routing — the same shadowing bug class as
+    // best_quality_window above.
+    const cfg = {
+      ...staticCfg,
+      provider_breaker: {
+        enabled: true,
+        min_models: { cloud: 2 },
+        window_s: 240,
+        cooldown_s: [60, 300],
+      },
+    } as unknown as Config;
+    const dyn = staleDynamic();
+    resyncDynamicFromStatic(dyn, cfg);
+    expect(dyn.provider_breaker).toEqual({
+      enabled: true,
+      min_models: { cloud: 2 },
+      window_s: 240,
+      cooldown_s: [60, 300],
+    });
+  });
+
   it('merges providers per entry: static fields win, scan-added entries and fields stay', () => {
     const dyn = staleDynamic();
     resyncDynamicFromStatic(dyn, staticCfg);

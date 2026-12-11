@@ -501,6 +501,13 @@ export const DYNAMIC_CONFIG_RESYNC_KEYS = [
   // in 2.0): enable/configure is user intent; a stale dynamic file must not
   // leave one stuck on or off.
   'integrations',
+  // Provider circuit-breaker tuning (plan D8, pre-release review t1): the
+  // tuning fragment is user intent and resolveBreakerTuning reads it from
+  // the LIVE cfg — without the re-sync a dynamic file generated before the
+  // fragment was set kept it out of live routing. Only the tuning is
+  // re-synced; the breaker's runtime STATE lives in the cache
+  // (provider_breaker / provider_breaker_stats), which VOLATILE_KEYS handles.
+  'provider_breaker',
 ] as const satisfies readonly (keyof Config)[];
 
 /**

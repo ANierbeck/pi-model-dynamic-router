@@ -41,6 +41,53 @@ export function parseArgs(argv: string[]): ServeOptions {
   return { modelDir, port, headJson: get('head-json'), runtimeDir: get('runtime-dir') };
 }
 
+/** Defensive cap on the request body; the router sends a few KB at most. */
+export const MAX_BODY_BYTES = 256 * 1024;
+
+/**
+ * Reads the whole request body; resolves with the UTF-8 text at end of input.
+ * Chunks go through a streaming TextDecoder: TCP chunks do not respect
+ * character boundaries, and a per-chunk toString('utf8') turned a character
+ * split across two chunks into U+FFFD replacement characters, silently
+ * corrupting the prompt the classifier scores (pre-release review t4).
+ * A body above maxBytes rejects with a 413-carrying error and the socket is
+ * destroyed, so a runaway client cannot grow memory without bound.
+ */
+export function readBodyText(
+  req: IncomingMessage,
+  maxBytes: number = MAX_BODY_BYTES
+): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const decoder = new TextDecoder('utf-8');
+    let raw = '';
+    let seen = 0;
+    let settled = false;
+    req.on('data', (c: Buffer) => {
+      if (settled) return;
+      seen += c.length;
+      if (seen > maxBytes) {
+        settled = true;
+        reject(
+          Object.assign(new Error(`request body exceeds ${maxBytes} bytes`), { statusCode: 413 })
+        );
+        req.destroy();
+        return;
+      }
+      raw += decoder.decode(c, { stream: true });
+    });
+    req.on('end', () => {
+      if (settled) return;
+      settled = true;
+      resolve(raw + decoder.decode());
+    });
+    req.on('error', (e) => {
+      if (settled) return;
+      settled = true;
+      reject(e);
+    });
+  });
+}
+
 /** Starts the sidecar; resolves with the listening server. */
 export async function serve(args: ServeOptions): Promise<Server> {
   if (!existsSync(args.modelDir))
@@ -57,21 +104,12 @@ export async function serve(args: ServeOptions): Promise<Server> {
   const health = healthResponse(healthPayload(args.modelDir, served), process.pid);
   const classifier = await openClassifier(args.modelDir, served.head);
 
-  // Reads the whole request body; resolves with the UTF-8 text at end of input.
-  const readBody = (req: IncomingMessage): Promise<string> =>
-    new Promise((resolve, reject) => {
-      let raw = '';
-      req.on('data', (c: Buffer) => (raw += c.toString('utf8')));
-      req.on('end', () => resolve(raw));
-      req.on('error', reject);
-    });
-
   const handleClassify = async (
     req: IncomingMessage,
     send: (code: number, body: string) => void
   ): Promise<void> => {
     try {
-      const body = JSON.parse(await readBody(req)) as {
+      const body = JSON.parse(await readBodyText(req)) as {
         prompt: unknown;
         context?: ClassifyContext | null;
       };
@@ -79,7 +117,8 @@ export async function serve(args: ServeOptions): Promise<Server> {
       const out = await classifier.classify(body.prompt, body.context);
       send(200, JSON.stringify(out));
     } catch (e) {
-      send(500, JSON.stringify({ error: e instanceof Error ? e.message : String(e) }));
+      const status = (e as { statusCode?: number }).statusCode ?? 500;
+      send(status, JSON.stringify({ error: e instanceof Error ? e.message : String(e) }));
     }
   };
 
