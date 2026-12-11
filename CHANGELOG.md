@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- **A turn with no routable model no longer hangs silently.** When every
+  candidate of a group was on cooldown, blocked or unconfigured at selection
+  time, the stream ended without any event and Pi waited forever. It now ends
+  with an error that names the group and says why nothing ran.
+- **Prompts with `$&`, `$$`, `` $` `` or `$'` reach the classifier unchanged.**
+  The classification prompt was assembled with string replacement, so these
+  tokens in the user's text expanded into template fragments.
+- **Provider circuit-breaker tuning is re-synced from the static config.** A
+  dynamic config written before the tuning fragment was set kept it out of live
+  routing.
+- **Multi-byte characters split across request chunks stay intact.** The Laya
+  sidecar decoded each chunk on its own, so a character split across two chunks
+  arrived as replacement characters. Bodies above 256 KiB are now refused with
+  413.
+
 ## [2.0.1] — 2026-12-03 — Classifier chain remembers failures, honest comparator log, sidecar fixes
 
 Bugfix-only patch (owner decision: no new config key, command or changed

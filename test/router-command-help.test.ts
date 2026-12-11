@@ -87,6 +87,8 @@ const SUBCOMMANDS = [
   'blocklist',
   'cooldowns',
   'fresh',
+  'corrections',
+  'laya',
   'config',
 ];
 

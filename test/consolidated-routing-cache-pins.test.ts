@@ -195,6 +195,10 @@ describe('dynamic-config-resync-keys', () => {
     // Opt-in local Laya classifier stage (2026-10-09): enable/configure is
     // user intent — a stale dynamic file must not leave it stuck on or off.
     'integrations',
+    // Pre-release review t1 (2026-12-11): the provider circuit-breaker tuning
+    // is user intent and resolveBreakerTuning reads it from the live config —
+    // a dynamic file generated before the fragment was set kept it out.
+    'provider_breaker',
   ] as const;
 
   describe('DYNAMIC_CONFIG_RESYNC_KEYS whitelist', () => {
