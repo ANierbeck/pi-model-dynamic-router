@@ -1323,9 +1323,12 @@ export class StreamOrchestrator {
         if (openFailureText === undefined) {
           // Silent-skip path: tryStream returned null without throwing
           // (no API key, local concurrency limit, ...) — skipReason carries
-          // the cause; record THIS failure exactly once.
+          // the cause; record THIS failure exactly once. A skip without a
+          // reason (a concurrent walk on the same ref clears the shared map
+          // in tryStream) still counts as a failure: a walk of only such
+          // skips otherwise ends with no terminal event (review of PR #238).
           const why = ctx.skipReasons.get(ref);
-          if (why) pushError(ref, why);
+          pushError(ref, why ?? 'skipped by tryStream (no reason recorded)');
           ctx.recordStreamFailure(ref, 'provider_error', undefined, why ? String(why) : undefined);
         }
         continue;
