@@ -27,6 +27,13 @@
 // m2). Unconfirmed kills are reported as "unconfirmed" with the rejected
 // files.
 //
+// Test files that run the build (BUILD_RUNNING_TESTS, scripts/lib/recheck-verdict.ts)
+// are removed from every mutant copy. Pinned defect (2026-12-12): the packing
+// test test/release-rehearsal.test.ts runs `npm pack`, whose prepack builds and
+// type-checks the tree, so every type-breaking source mutant "killed" it, and 72
+// of 88 carry-over rows were such build kills. Pinned by
+// test/mutation-recheck-verdict.test.ts.
+//
 // With --tests <comma-separated test files> only those files run per mutant
 // (the second use: "which survivors do the NEW tests kill?").
 //
@@ -39,6 +46,7 @@ import { spawn } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { offsetOf } from './lib/cli.ts';
+import { BUILD_RUNNING_TESTS, verdictFor } from './lib/recheck-verdict.ts';
 
 interface Mutant {
   id: string;
@@ -202,6 +210,7 @@ async function main(argv: string[]): Promise<number> {
         filter: (src) => !/[\\/]node_modules([\\/]|$)/.test(src),
       });
       symlinkSync(realpathSync(join(treeDir, 'node_modules')), join(dir, 'node_modules'));
+      for (const build of BUILD_RUNNING_TESTS) rmSync(join(dir, build), { force: true });
       const originals = new Map<string, string>();
       for (const file of Object.keys(report.files))
         originals.set(file, readFileSync(join(dir, file), 'utf8'));
@@ -268,7 +277,11 @@ async function main(argv: string[]): Promise<number> {
           killer = second.killer;
           rejected = [...rejected, ...second.rejected];
         }
-        const result: Result['result'] = killer ? 'killed' : p.timedOut ? 'timeout' : 'unconfirmed';
+        const result = verdictFor({
+          suiteGreen: false,
+          timedOut: p.timedOut,
+          ...(killer ? { killer } : {}),
+        });
         results.push({
           ...p.base,
           result,
