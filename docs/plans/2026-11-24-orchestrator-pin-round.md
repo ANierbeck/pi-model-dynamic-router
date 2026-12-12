@@ -12,7 +12,8 @@ the region split is mechanical, by mutator, and is not a verdict.
 
 ## Problem
 
-210 orchestrator mutants have no verdict. 206 survive the full suite, 3
+210 orchestrator mutants had no verdict when this plan was written
+(2026-11-24); the current open count is in the Status line above. 206 survive the full suite, 3
 time out and 1 kill is unconfirmed. The carry-over keeps them in triage,
 so every nightly shows them again until someone rules on each one.
 Their split by code region is in
