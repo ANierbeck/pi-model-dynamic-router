@@ -42,12 +42,17 @@
 // Output: JSON array of { file, line, id, mutatorName, replacement, result: "killed"|"survived"|"stale"|"timeout"|"unconfirmed", killer?, rejected? }
 
 import { cpSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { arg } from './lib/cli.ts';
+import { arg, offsetOf } from './lib/cli.ts';
 import { spawn } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { offsetOf } from './lib/cli.ts';
-import { applyCopyPolicy, verdictFor } from './lib/recheck-verdict.ts';
+import {
+  applyCopyPolicy,
+  checkTestSelection,
+  prepareMutantCopy,
+  selectionVanishes,
+  verdictFor,
+} from './lib/recheck-verdict.ts';
 
 interface Mutant {
   id: string;
@@ -63,7 +68,7 @@ interface Result {
   id: string;
   mutatorName: string;
   replacement: string;
-  result: 'killed' | 'survived' | 'stale' | 'timeout' | 'unconfirmed';
+  result: 'killed' | 'survived' | 'stale' | 'timeout' | 'unconfirmed' | 'not-applicable';
   killer?: string;
   rejected?: string[];
 }
@@ -133,6 +138,11 @@ async function main(argv: string[]): Promise<number> {
   const jobs = Number(arg('jobs', argv) ?? '4');
   const maxWorkers = arg('max-workers', argv) ?? '3';
   const tests = (arg('tests', argv) ?? '').split(',').filter(Boolean);
+  const badSelection = checkTestSelection(tests);
+  if (badSelection) {
+    process.stderr.write(`${badSelection}\n`);
+    return 2;
+  }
   if (!reportPath || !tree || !outPath) {
     process.stderr.write(
       'usage: node scripts/mutation-recheck.ts <mutation.json> --tree <dir> --out <results.json> [--jobs 4] [--max-workers 3] [--tests a.test.ts,b.test.ts]\n'
@@ -177,6 +187,14 @@ async function main(argv: string[]): Promise<number> {
       filter: (src) => !/[\\/]node_modules([\\/]|$)/.test(src),
     });
     symlinkSync(realpathSync(join(treeDir, 'node_modules')), join(baselineDir, 'node_modules'));
+    // The type check must pass on the unmutated copy, or every mutant would look
+    // type-invalid and silently lose the build-running tests (the R1 "435
+    // killed" failure mode, here in the other direction).
+    const baselineTypes = await typeCheck(baselineDir);
+    if (!baselineTypes.checks) {
+      process.stderr.write('ABORT: the unmutated tree does not type-check\n');
+      return 2;
+    }
     const baseline = await runVitest(baselineDir, maxWorkers, tests);
     if (baseline.code !== 0) {
       process.stderr.write(
@@ -254,12 +272,13 @@ async function main(argv: string[]): Promise<number> {
         const mutated = original.slice(0, start) + (mutant.replacement ?? '') + original.slice(end);
         writeFileSync(join(dir, file), mutated);
         try {
-          const types = await typeCheck(dir);
-          if (types.timedOut) {
-            results.push({ ...base, result: 'timeout' });
+          const types = await prepareMutantCopy({ dir, sourceDir: treeDir, typeCheck });
+          if (!types.typeChecks && selectionVanishes(tests)) {
+            // The selection names only build-running tests, which this
+            // type-invalid mutant cannot judge: nothing left to run.
+            results.push({ ...base, result: 'not-applicable' });
             continue;
           }
-          applyCopyPolicy({ dir, sourceDir: treeDir, typeChecks: types.checks });
           const run = await runVitest(dir, maxWorkers, tests);
           if (!run.timedOut && run.code === 0) {
             results.push({ ...base, result: 'survived' });
@@ -276,7 +295,7 @@ async function main(argv: string[]): Promise<number> {
               original,
               bailOut: run.out,
               timedOut: run.timedOut,
-              typeChecks: types.checks,
+              typeChecks: types.typeChecks,
             });
           }
         } finally {

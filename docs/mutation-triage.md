@@ -1949,23 +1949,26 @@ The 4 NEW literals of the empty-candidate narration (`src/stream-orchestrator.ts
 
 The 68 are the survivors of the recheck above, after the build-kill fix (`fix: mutation recheck no longer counts build failures as kills`). Verdicts with the reason, per file:
 
-**src/metrics.ts (6) — all EQUIVALENT, no pin:**
-- 520 `!modelRegistry` → `false` in `registryCost`: the guard is redundant, because `registryPriceStrict` returns null without a registry.
-- 522 `catch` body → `{}` in `registryCost`: the function returns `undefined` instead of `null`, and its only caller (`resolveCostPerM`) tests `if (regCost)` for truthiness.
-- 526 `!modelRegistry` → `false` in `registryPriceStrict`: `findRegistryModel` returns `undefined` without a registry, so the result is still `null`.
-- 589 `[]` → `["Stryker was here"]` in the discovered-model lookup: a string element never matches a real ref (`undefined/undefined` is not a model).
-- 469 `catch` body → `{}` in the free-definition gate: the `registryPrice` binding stays `undefined`, so `undefined === null` is false, the same as the `return false` it replaces.
-- 239 `typeof registryCw === 'number'` → `true`: `contextWindow` is typed `number`, and `undefined > 0` is false, so the fall-through is unchanged.
+Ids are written `#id`, source lines `L<line>`.
+
+**src/metrics.ts (6) — 5 EQUIVALENT, 1 KILLED:**
+- #520 `!modelRegistry` → `false` in `registryCost` (L1020): EQUIVALENT. The guard is redundant, because `registryPriceStrict` returns null without a registry.
+- #522 `catch` body → `{}` in `registryCost` (L1023): EQUIVALENT. The function returns `undefined` instead of `null`, and its only caller (`resolveCostPerM`) tests `if (regCost)` for truthiness.
+- #526 `!modelRegistry` → `false` in `registryPriceStrict` (L1037): EQUIVALENT. `findRegistryModel` returns `undefined` without a registry, so the result is still `null`.
+- #589 `[]` → `["Stryker was here"]` in the discovered-model lookup (L1108): EQUIVALENT. A string element never matches a real ref.
+- #469 `catch` body → `{}` in the free-definition gate (L905): EQUIVALENT. The `registryPrice` binding stays `undefined`, so `undefined === null` is false, the same as the `return false` it replaces.
+- #239 `typeof registryCw === 'number'` → `true` in `lookupContextWindow` (L463): **KILLED** by `test/routing-recheck-pins.test.ts` (a registry that answers with a non-number window must fall through to the scan cache). First ruled EQUIVALENT because the field is typed `number`; the review of PR #237 pointed out that the same kind of typed-input guard was pinned in N12 (id 388), and the mutant is observable with a wrong-typed value.
 
 **src/routing.ts (6):**
-- 347 `v !== null` → `true` in the `min_gdpval_pct` gate: **KILLED** by `test/routing-recheck-pins.test.ts` (an unscored ref in a pool whose maximum is 0 has threshold 0 and must be dropped).
-- 1232 and 1249 `typeof turnStartMs === 'number'` → `true`: EQUIVALENT. `turnStartMs` is `number | undefined`, and `undefined > 0` is false.
-- 1234 and 1251 `turnStartMs > 0` → `true`: EQUIVALENT. Timestamps are ≥ 0, so `curModelAt < 0` and `turnDriverAt < 0` are false, and the original returns the same value.
-- 664 `runtime?.hasConfiguredAuth?.(provId)` → `runtime?.hasConfiguredAuth(provId)`: EQUIVALENT. The loop is only reached when `canAnswerAuth` is true, which means `hasConfiguredAuth` is a function.
-- Also killed in this round: 560 `&&` → `||` (id 1250) by the same file (current-turn `getCurModel`).
+- #1047 `v !== null` → `true` in the `min_gdpval_pct` gate (L347): **KILLED** by `test/routing-recheck-pins.test.ts` (an unscored ref in a pool whose maximum is 0 has threshold 0 and must be dropped).
+- #1232, #1234 (L539, `getTurnDriverRef`) and #1249, #1251 (L560, `getCurModel`): **KILLED** by the same file. The `typeof turnStartMs === 'number'` clauses and their compound with `turnStartMs > 0` ignore a non-number turn start, with the input of the N12 pin for #388. First ruled EQUIVALENT, then pinned after review. A first note that read #1234/#1251 as the `turnStartMs > 0` clause was wrong: they are the `typeof` clause.
+- #1250 `&&` → `||` on the turn check (L560): **KILLED** by the same file (current-turn `getCurModel`). The earlier full-suite kill of this mutant is not trusted: it does not type-check (TS18048 on `turnStartMs > 0`), so it may have been a release-rehearsal build kill.
+- #1304 `runtime?.hasConfiguredAuth?.(provId)` → `runtime?.hasConfiguredAuth(provId)` (L664): EQUIVALENT. The loop is only reached when `canAnswerAuth` is true, which means `hasConfiguredAuth` is a function.
 
-**src/stream-orchestrator.ts (56) — OPEN, not pinned in this round.** They sit in the probe and failover paths (`probeAttempt`, `collapseAttempt`, `st.until`, `result.reason`, `observeFailure`) and the warn/fallback branches of `walkCandidates` and `pinnedTurn`. Each needs a stream-level test with a driven orchestrator, not a unit call. They are carried by `docs/plans/2026-11-24-orchestrator-pin-round.md` (210 OPEN; these 56 are added to that plan as a new batch). `extractContextWindowFromError` is private, and `test/overflow-try-larger.test.ts` tests its own copy, which cannot kill a mutant in `src/`.
+**src/stream-orchestrator.ts (56) — OPEN, not pinned in this round.** They sit in the probe and failover paths (`probeAttempt`, `collapseAttempt`, `st.until`, `result.reason`, `observeFailure`) and the warn/fallback branches of `walkCandidates` and `pinnedTurn`. Each needs a stream-level test with a driven orchestrator, not a unit call. They get their own PR (owner decision 2026-12-12), alongside `docs/plans/2026-11-24-orchestrator-pin-round.md` (210 OPEN). `extractContextWindowFromError` is private, and `test/overflow-try-larger.test.ts` tests its own copy, which cannot kill a mutant in `src/`.
 
-Two corrections to my working notes of this round, both found by the rerun:
-- The routing 539/560 survivors were first read as "whole condition → `true`". They are single sub-expressions, and the whole-condition mutant is `LogicalOperator`, which the earlier full-suite run had already killed.
-- The first pin for 1234 claimed a kill and did not kill. It was removed, not kept as a false pin.
+Corrections made during this round and its review:
+- The routing L539/L560 survivors were first read as "whole condition → `true`". They are sub-expressions of the guard.
+- A first pin for #1234 claimed a kill and did not kill. It was removed, not kept as a false pin.
+- Review of PR #237: #1232/#1234/#1249/#1251 and #239 were first ruled EQUIVALENT by type; with a wrong-typed input they are observable and are now pinned.
+- The build-runner scan is a heuristic. It covers `test/**/*.test.ts` with string and argv-array spawn forms, a `tsc` call and a rehearsal import. A build reached only through a helper module outside `*.test.ts` is not seen.

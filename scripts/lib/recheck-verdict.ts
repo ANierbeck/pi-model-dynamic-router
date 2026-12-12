@@ -55,3 +55,35 @@ export function applyCopyPolicy(opts: {
     }
   }
 }
+
+/**
+ * Type-checks the mutated copy and applies the copy policy for the result.
+ * A type-check that hit the time cap says nothing about the mutant, so it is
+ * treated as "does not type-check": the build-running tests are left out and
+ * the behavioural tests still run (fewer kills possible, never a false one).
+ */
+export async function prepareMutantCopy(opts: {
+  dir: string;
+  sourceDir: string;
+  typeCheck: (dir: string) => Promise<{ checks: boolean; timedOut: boolean }>;
+}): Promise<{ typeChecks: boolean }> {
+  const result = await opts.typeCheck(opts.dir);
+  const typeChecks = result.checks && !result.timedOut;
+  applyCopyPolicy({ dir: opts.dir, sourceDir: opts.sourceDir, typeChecks });
+  return { typeChecks };
+}
+
+/**
+ * Validates a `--tests` selection against the copy policy. Returns an error
+ * message, or null when the selection is usable.
+ */
+export function checkTestSelection(tests: readonly string[]): string | null {
+  const selfTest = tests.find((t) => TOOL_SELF_TESTS.includes(t));
+  if (selfTest) return `--tests names ${selfTest}, which never runs in a mutant copy`;
+  return null;
+}
+
+/** True when every selected test is build-running, so a type-invalid mutant has nothing left to run. */
+export function selectionVanishes(tests: readonly string[]): boolean {
+  return tests.length > 0 && tests.every((t) => BUILD_RUNNING_TESTS.includes(t));
+}

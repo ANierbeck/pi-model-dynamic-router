@@ -22,11 +22,21 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   applyCopyPolicy,
   BUILD_RUNNING_TESTS,
+  checkTestSelection,
+  prepareMutantCopy,
+  selectionVanishes,
   TOOL_SELF_TESTS,
   verdictFor,
 } from '../scripts/lib/recheck-verdict.ts';
 
 const repoRoot = join(__dirname, '..');
+
+// Code lines only (// and JSDoc ` * ` lines skipped). `npm pack --ignore-scripts`
+// runs no prepack. Matches string form (`npm run build`), argv-array form
+// (`['run', 'build']`, `['pack']`), a tsc call, and an import of the rehearsal
+// module, whose entry point runs the build.
+const BUILD_CALL =
+  /^(?!\s*(\/\/|\*|\/\*)).*(npm['"`,\s[\]]+run['"`,\s[\]]+build\b|npm['"`,\s[\]]+pack\b(?![^\n]*--ignore-scripts)|\btsc\b|from ['"][^'"]*release-rehearsal)/m;
 
 describe('verdictFor', () => {
   it('a test file that fails with a confirmed killer kills the mutant', () => {
@@ -95,16 +105,109 @@ describe('applyCopyPolicy', () => {
   });
 });
 
+describe('prepareMutantCopy — the wiring between the type check and the copy policy', () => {
+  const setup = (): { source: string; copy: string; cleanup: () => void } => {
+    const work = mkdtempSync(join(tmpdir(), 'recheck-prepare-'));
+    const source = join(work, 'source');
+    const copy = join(work, 'copy');
+    for (const rel of BUILD_RUNNING_TESTS) {
+      for (const root of [source, copy]) {
+        mkdirSync(join(root, 'test'), { recursive: true });
+        writeFileSync(join(root, rel), '// build runner');
+      }
+    }
+    return { source, copy, cleanup: () => rmSync(work, { recursive: true, force: true }) };
+  };
+  const exists = (root: string, rel: string): boolean => {
+    try {
+      readFileSync(join(root, rel));
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  it('a failing type check removes the build-running tests from the copy', async () => {
+    const { source, copy, cleanup } = setup();
+    try {
+      const res = await prepareMutantCopy({
+        dir: copy,
+        sourceDir: source,
+        typeCheck: async () => ({ checks: false, timedOut: false }),
+      });
+      expect(res.typeChecks).toBe(false);
+      for (const rel of BUILD_RUNNING_TESTS) expect(exists(copy, rel)).toBe(false);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('a passing type check keeps them', async () => {
+    const { source, copy, cleanup } = setup();
+    try {
+      const res = await prepareMutantCopy({
+        dir: copy,
+        sourceDir: source,
+        typeCheck: async () => ({ checks: true, timedOut: false }),
+      });
+      expect(res.typeChecks).toBe(true);
+      for (const rel of BUILD_RUNNING_TESTS) expect(exists(copy, rel)).toBe(true);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('a type check that timed out is not read as a pass: the build-running tests are left out', async () => {
+    const { source, copy, cleanup } = setup();
+    try {
+      const res = await prepareMutantCopy({
+        dir: copy,
+        sourceDir: source,
+        typeCheck: async () => ({ checks: false, timedOut: true }),
+      });
+      expect(res.typeChecks).toBe(false);
+      for (const rel of BUILD_RUNNING_TESTS) expect(exists(copy, rel)).toBe(false);
+    } finally {
+      cleanup();
+    }
+  });
+});
+
+describe('--tests selection', () => {
+  it('refuses a tool self-test, which never runs in a mutant copy', () => {
+    expect(checkTestSelection([TOOL_SELF_TESTS[0]])).toContain(TOOL_SELF_TESTS[0]);
+    expect(checkTestSelection(['test/walk-empty-candidates.test.ts'])).toBeNull();
+    expect(checkTestSelection([])).toBeNull();
+  });
+
+  it('a selection of only build-running tests vanishes for a type-invalid mutant', () => {
+    expect(selectionVanishes([...BUILD_RUNNING_TESTS])).toBe(true);
+    expect(selectionVanishes([...BUILD_RUNNING_TESTS, 'test/ordinary.test.ts'])).toBe(false);
+    expect(selectionVanishes([])).toBe(false);
+  });
+});
+
 describe('BUILD_RUNNING_TESTS', () => {
   it('names the packing test, whose failure on a source mutant is a build failure', () => {
     expect(BUILD_RUNNING_TESTS).toContain('test/release-rehearsal.test.ts');
   });
 
+  it('the scan pattern matches each build-call form and skips comments and --ignore-scripts', () => {
+    const hit = (line: string): boolean => BUILD_CALL.test(line);
+    expect(hit("execSync('npm run build')")).toBe(true);
+    expect(hit("spawnSync('npm', ['run', 'build'])")).toBe(true);
+    expect(hit("execFileSync('npm', ['pack', '--json'])")).toBe(true);
+    expect(hit("execSync('npx tsc --noEmit')")).toBe(true);
+    expect(hit("import { rehearsal } from '../scripts/release-rehearsal.ts';")).toBe(true);
+    expect(hit("execFileSync('npm', ['pack', '--dry-run', '--ignore-scripts'])")).toBe(false);
+    expect(hit('// runs npm run build here')).toBe(false);
+    expect(hit(' * the tsc step of the build')).toBe(false);
+  });
+
   it('lists every test file that runs a build or a pack, at any depth, so none slips through', () => {
     // Code lines only. `npm pack --ignore-scripts` runs no prepack. Importing the
     // rehearsal module runs the build through its entry point.
-    const buildCall =
-      /^(?!\s*\/\/).*(npm['"`,\s]+run['"`,\s]+build|npm['"`,\s]+pack\b(?![^\n]*--ignore-scripts)|\btsc\b|from ['"][^'"]*release-rehearsal)/m;
+    const buildCall = BUILD_CALL;
     const testRoot = join(repoRoot, 'test');
     const walk = (rel: string): string[] =>
       readdirSync(join(testRoot, rel), { withFileTypes: true }).flatMap((e) =>
