@@ -464,6 +464,12 @@ export function createGroupRegistration(rt: GroupRegistrationDeps): GroupRegistr
           // allow-list — applyExtension would otherwise drop the
           // models.json entries; a user-set providerOptions is preserved,
           // never enriched/overwritten), then add the scan-only models.
+          // The allow-list has to carry every field pi reads back from a
+          // registration: rank/label order and annotate the /model picker
+          // (rank is described as a cross-provider scale, so dropping it
+          // silently re-sorted the user's list) and
+          // samplingParamsByThinkingLevel would disappear with it
+          // (PR #236 review, 2026-12-12).
           // The conditional spreads make every field optional to TS; at
           // runtime a field is only spread when defined, so the entries
           // satisfy ProviderModelConfig. The cast documents that gap.
@@ -484,6 +490,11 @@ export function createGroupRegistration(rt: GroupRegistrationDeps): GroupRegistr
                 ...(m.maxTokens !== undefined ? { maxTokens: m.maxTokens } : {}),
                 ...(m.headers !== undefined ? { headers: m.headers } : {}),
                 ...(m.compat !== undefined ? { compat: m.compat } : {}),
+                ...(m.rank !== undefined ? { rank: m.rank } : {}),
+                ...(m.label !== undefined ? { label: m.label } : {}),
+                ...(m.samplingParamsByThinkingLevel !== undefined
+                  ? { samplingParamsByThinkingLevel: m.samplingParamsByThinkingLevel }
+                  : {}),
                 ...(m.type !== undefined ? { type: m.type } : {}),
                 ...(m.output !== undefined ? { output: m.output } : {}),
                 ...(m.inputLimits !== undefined ? { inputLimits: m.inputLimits } : {}),

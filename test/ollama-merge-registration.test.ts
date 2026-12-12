@@ -400,4 +400,46 @@ describe('Ollama merge registration (guard fix: tagged scan ids vs untagged mode
       }
     );
   });
+
+  it('round-trips the picker and sampling fields of pi-known models (rank, label, samplingParamsByThinkingLevel)', async () => {
+    // Sourcery finding on PR #236: the merge branch rebuilds pi-known
+    // entries through an explicit field allow-list (ADR-0019 round-trip),
+    // and that list omitted `rank` — Pi documents it as "place among
+    // similar matches in model lists", so the user's /model ordering was
+    // silently dropped whenever the router merged a scan-only model in.
+    // `label` and `samplingParamsByThinkingLevel` sat in the same gap.
+    const rankedModel = {
+      ...gemma4Registry,
+      rank: -5,
+      label: 'local vision',
+      samplingParamsByThinkingLevel: { high: { temperature: 0.2 } },
+    };
+    await withIsolatedRouter(
+      [rankedModel],
+      [
+        {
+          id: 'gemma4:latest',
+          provider: 'ollama',
+          cost_per_m: 0,
+          capabilities: { contextWindow: 131_072 },
+        },
+        {
+          id: 'mistral-nemo:latest',
+          provider: 'ollama',
+          cost_per_m: 0,
+          capabilities: { contextWindow: 128_000 },
+        },
+      ],
+      {},
+      async (_defaultExport, _tmpDir, registerProviderCalls) => {
+        const ollamaCalls = registerProviderCalls.filter((c) => c.name === 'ollama');
+        expect(ollamaCalls).toHaveLength(1); // merge: gemma4 known, nemo new
+        const models: any[] = ollamaCalls[0].opts.models;
+        const gemma4 = models.find((m) => m.id === 'gemma4');
+        expect(gemma4.rank).toBe(-5);
+        expect(gemma4.label).toBe('local vision');
+        expect(gemma4.samplingParamsByThinkingLevel).toEqual({ high: { temperature: 0.2 } });
+      }
+    );
+  });
 });
