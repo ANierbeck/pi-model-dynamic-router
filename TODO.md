@@ -666,8 +666,20 @@ Pick up in a later round, each as its own plan where noted (§11):
   follow-ups. The bridge side (resume per-model sessions, catch-up delta) was
   handed to the bridge project on 2026-11-28; the router waits for its
   measurement before options B/C.
-- 🟡 **Pi 1.8.0 alignment round — local, live session open (2026-12-03)**
-  (branch `chore/pi-1.8.0-alignment`; report
+- 🟡 **Pi 1.10.0 alignment round (2026-12-12)** (branch
+  `chore/pi-1.10.0-alignment`; report
+  `docs/research/2026-12-12-pi-1.10.0-alignment.md`). The three pi
+  devDependency pins move from exactly 1.8.0 to exactly 1.10.0 (spanning
+  1.9.0/1.9.1). Verified: tsc, lint gate (0 findings), `test:coverage`
+  3861 passed / 3 skipped with thresholds unchanged, build, `npm audit` 0,
+  `run-router-shape.sh` and `run-retry-matrix.sh` (Pi 1.10.0 from the repo's
+  `node_modules/.bin`) exit 0 against the 1.6.0 baselines. No extension
+  change needed beyond the denylist (PR #235). Open: a live interactive
+  session on 1.10.0 with real providers; the installed CLI is still 1.8.0.
+  Watch item: the system prompt names `Router (dynamic)`, not the served
+  model.
+- ✅ **Pi 1.8.0 alignment round — DONE 2026-12-03** (PR #227, `07c9958`;
+  report
   `docs/research/2026-12-03-pi-1.8.0-alignment.md`). The three pi
   devDependency pins move from exactly 1.7.0 to exactly 1.8.0. Verified: tsc,
   lint gate (0 findings), `test:coverage` 3839 passed / 3 skipped with
