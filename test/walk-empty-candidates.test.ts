@@ -12,6 +12,7 @@
 import { describe, it, expect, vi } from 'vitest';
 
 import { walkStubWorld } from './helpers/walk-stub-ctx.ts';
+import { errorLog } from '../src/logger.ts';
 
 vi.mock('../src/logger.ts', async (orig) => {
   const actual = await orig<typeof import('../src/logger.ts')>();
@@ -30,5 +31,51 @@ describe('walkCandidates with an empty candidate list', () => {
     expect(JSON.stringify(errorEvents[0])).toContain('no eligible candidates');
     // No attempt may open — there is nothing to attempt.
     expect(w.attempts).toHaveLength(0);
+  });
+
+  // The error narration is user-visible behaviour (owner decision 2 of the
+  // orchestrator mutation triage), so the exact `where` phrasing is pinned:
+  // the 2026-12-11 nightly carry-over flagged the four string literals that
+  // compose it as NEW undetected mutants (stream-orchestrator.ts L1169,
+  // L1171, L1172, L1174) — the pre-existing assertion above (`no eligible
+  // candidates`) survives all four replacements. Kill evidence for each pin
+  // is in docs/mutation-triage.md (mutation-recheck --tests on this file).
+  it('names the group in the terminal error and the routing-stopped log line', async () => {
+    vi.mocked(errorLog).mockClear();
+    const w = walkStubWorld({});
+    const { events } = await w.run([]);
+
+    const errorEvents = events.filter((e: any) => e.type === 'error');
+    expect(errorEvents).toHaveLength(1);
+    expect(errorEvents[0].error.errorMessage).toBe(
+      '[router] routing failed: no eligible candidates for group "standard" — every model is on cooldown, blocked, or unconfigured'
+    );
+    // The log line names the decision (routing stopped) — pinned per owner
+    // decision 2, not treated as free log text.
+    expect(errorLog).toHaveBeenCalledWith(
+      '[router] routing stopped: no eligible candidates for group "standard" — every model is on cooldown, blocked, or unconfigured'
+    );
+  });
+
+  it('names the label when no group is set', async () => {
+    const w = walkStubWorld({});
+    const { events } = await w.run([], undefined, { label: 'usage-estimate' });
+
+    const errorEvents = events.filter((e: any) => e.type === 'error');
+    expect(errorEvents).toHaveLength(1);
+    expect(errorEvents[0].error.errorMessage).toBe(
+      '[router] routing failed: no eligible candidates for label "usage-estimate" — every model is on cooldown, blocked, or unconfigured'
+    );
+  });
+
+  it('falls back to "this request" without group or label', async () => {
+    const w = walkStubWorld({});
+    const { events } = await w.run([], undefined, {});
+
+    const errorEvents = events.filter((e: any) => e.type === 'error');
+    expect(errorEvents).toHaveLength(1);
+    expect(errorEvents[0].error.errorMessage).toBe(
+      '[router] routing failed: no eligible candidates for this request — every model is on cooldown, blocked, or unconfigured'
+    );
   });
 });

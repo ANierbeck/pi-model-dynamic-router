@@ -1918,3 +1918,27 @@ Correction to the working notes of this round: a first draft called the `length 
 The 210 OPEN rows continue in `docs/plans/2026-11-24-orchestrator-pin-round.md`.
 
 routing.ts in the same report: one survivor that the earlier ledgers did not cover, nightly id 1197, L490 `provider === VIRTUAL_PROVIDER` → `true`. The fresh run of 2026-11-22 counted it killed (id 374), but by an unrelated timing test. The full-suite recheck lets it survive. A pin in `test/no-coverage-sweep.test.ts` closes the gap ("a real model whose id is `dynamic` …"). Kill evidence: `mutation-recheck.ts --tests` shows it red on the mutant and green on the clean tree. Ledger row added to `nightly-routing-n12.json` (REAL-KILLED). After this round the carry-over gives routing.ts 0 triage.
+
+---
+
+## Recheck of the 88 carry-over rows (2026-12-12) — the release-rehearsal kills are not kills
+
+Input: the 88 rows the 2026-11-24..12-11 carry-over marked SUITE-KILLED / recheck (65 orchestrator, 9 metrics, 14 routing; nightly 2026-12-11, main @ `5b9f4d0`). Recheck on a clean `f0f04f6` tree with the full suite: 88 of 88 `killed`.
+
+That result was wrong for 72 of the 88. The full-suite killer of these 72 is `test/release-rehearsal.test.ts`, and that test does not check behaviour. It runs `npm pack`, whose `prepack` builds and type-checks the tree. A mutant that breaks the type narrowing (for example `src/metrics.ts:463` `if (true)`) fails `tsc` with TS2322, and the packing test goes red. That counts as killed, but no behavioural assertion catches the mutant.
+
+Re-run of the same 72 mutants with `release-rehearsal.test.ts` excluded (`/tmp/recheck72-results.json`, 307 remaining files):
+
+| Result | Count |
+|---|---|
+| killed by a behavioural test | 3 (`laya-chain` 1, `expensive-model-read-block` 2, both in the recheck JSON) |
+| survived (no test kills them) | 68 |
+| unconfirmed | 1 |
+
+The 68 survivors by file: `stream-orchestrator.ts` 56, `routing.ts` 6, `metrics.ts` 6. These are **undetected**, not SUITE-KILLED. Their carry-over verdicts in `nightly-n12.json`, `nightly-orch-n12.json` and `nightly-routing-n12.json` (category SUITE-KILLED, killer `release-rehearsal`) are false and are not patched in this round. They stay open until each one gets a behavioural pin or an EQUIVALENT verdict with a reason.
+
+The other 16 of the 88 are killed by a behavioural test (`release-rehearsal` is not their killer), so those verdicts hold.
+
+Tooling defect, open: `scripts/mutation-recheck.ts` counts any failing test file as a kill. A test that fails on a compile or pack error is not a behavioural kill. Fix planned: a kill requires a failing assertion, not a build failure. The owner decides whether this round or a separate `fix:` commit carries it.
+
+The 4 NEW literals of the empty-candidate narration (`src/stream-orchestrator.ts:1169, 1171, 1172, 1174`) are pinned in `test/walk-empty-candidates.test.ts`. The mutants are killed by that file (killer named, `scripts/mutation-recheck.ts --tests`). The helper `test/helpers/walk-stub-ctx.ts` gained an optional `drive` argument, which is backward compatible. The four ledger rows are not yet changed from NEW; that happens in the ledger round, after the owner has decided on the 68 survivors above.
