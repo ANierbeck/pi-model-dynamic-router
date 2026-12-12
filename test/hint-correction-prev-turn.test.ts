@@ -107,6 +107,16 @@ describe('route-correction records name the corrected (previous) turn', () => {
       expect(recs[0].to.group).toBe('planning');
       expect(recs[0].turn).toMatch(/#2$/);
       expect(recs[0].prevTurn).toMatch(/#1$/);
+      // the same session prefix, not a re-split of the id
+      expect(recs[0].prevTurn).toBe(recs[0].turn.replace(/#2$/, '#1'));
+    });
+  }, 30_000);
+
+  it('a group HINT naming the group the previous turn was served under writes no correction', async () => {
+    await bootAndRun(async ({ turn, newCorrections }) => {
+      await turn('standard', 'do the thing');
+      await turn('dynamic', 'HINT use group standard and redo it');
+      expect(newCorrections()).toHaveLength(0);
     });
   }, 30_000);
 
