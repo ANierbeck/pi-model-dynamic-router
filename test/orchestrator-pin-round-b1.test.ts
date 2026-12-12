@@ -50,10 +50,14 @@ describe('the outer request signal reaches the candidate attempt', () => {
     // The abandon() comment: "Drop the chain listener so a long cascade doesn't
     // accumulate one listener per failed candidate on the caller's signal."
     const outer = new AbortController();
+    const addSpy = vi.spyOn(outer.signal, 'addEventListener');
     const removeSpy = vi.spyOn(outer.signal, 'removeEventListener');
     const world = walkStubWorld({ results: { 'prov/a': { ok: false, reason: 'mA' } } });
     await world.run(['prov/a'], { signal: outer.signal });
-    expect(removeSpy).toHaveBeenCalledWith('abort', expect.any(Function));
+    // The listener that was added is the one that is removed, not any function.
+    const added = addSpy.mock.calls.filter(([type]) => type === 'abort');
+    expect(added).toHaveLength(1);
+    expect(removeSpy).toHaveBeenCalledWith('abort', added[0][1]);
   });
 
   it('a failed attempt is abandoned with the reason "router abandoned this candidate"', async () => {
@@ -158,15 +162,23 @@ describe('withoutFreeTier with tools in the context', () => {
 });
 
 describe('driveStream brackets the walk with the selection batch', () => {
-  it('begins before and ends after the walk, exactly once each', async () => {
-    const begin = vi.fn();
-    const end = vi.fn();
+  it('begins before the walk and ends after it, exactly once each', async () => {
+    const events: string[] = [];
     const world = walkStubWorld({
-      ctxOverrides: { selectionBatch: { begin, end, commit: vi.fn() } },
+      ctxOverrides: {
+        selectionBatch: {
+          begin: () => events.push('begin'),
+          end: () => events.push('end'),
+          commit: vi.fn(),
+        },
+      },
+      consume: async (ref) => {
+        events.push(`consume:${ref}`);
+        return { ok: true };
+      },
     });
     await world.run(['prov/a']);
-    expect(begin).toHaveBeenCalledTimes(1);
-    expect(end).toHaveBeenCalledTimes(1);
+    expect(events).toEqual(['begin', 'consume:prov/a', 'end']);
   });
 });
 
@@ -190,7 +202,12 @@ describe('failStream terminates the proxy with the routing-failed text', () => {
       'lbl',
       'standard'
     );
-    await Promise.race([done, new Promise((r) => setTimeout(r, 500))]);
+    // The proxy must be terminated (its stream ends), not merely have emitted an error.
+    const outcome = await Promise.race([
+      done.then(() => 'ended'),
+      new Promise((r) => setTimeout(() => r('still open'), 500)),
+    ]);
+    expect(outcome).toBe('ended');
     const err = events.find((e) => e.type === 'error');
     expect(err).toBeDefined();
     const text = (err.error?.content ?? []).map((c: any) => String(c?.text ?? '')).join('');
