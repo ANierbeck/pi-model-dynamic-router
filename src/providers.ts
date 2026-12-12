@@ -162,9 +162,8 @@ export const PROVIDER_MAP: Record<string, ProviderDef> = {
 };
 
 /**
- * Pi's builtin provider ids (pi 0.99.1 catalog, sourced from
- * core/model-resolver.js `defaultModelPerProvider` plus the provider catalog
- * in models.json). registerGroupProviders must NEVER register a virtual
+ * Pi's builtin provider ids (first sourced from the pi 0.99.1 catalog; now the
+ * `provider` fields of pi-ai's dist/providers/data/*.json). registerGroupProviders must NEVER register a virtual
  * group provider under one of these ids: pi.registerProvider REPLACES the
  * provider's `models` array wholesale (AGENTS.md §6 / Ü1), so a user-defined
  * model group named e.g. "openai" would wipe pi's entire openai catalog.
@@ -173,12 +172,20 @@ export const PROVIDER_MAP: Record<string, ProviderDef> = {
  * no registry query while extensions load. It may lag behind newer pi
  * versions (a new builtin id would fall through); the session_start
  * re-register additionally checks getRegisteredProviderIds() for ids the
- * router itself did NOT register. Keep in sync when bumping the pi version.
+ * router itself did NOT register. That re-check skips ids the router
+ * registered at load, so a gap here is not caught later.
+ *
+ * test/builtin-provider-denylist-sync.test.ts checks this list against the
+ * catalog of the pi-ai devDependency, so every host alignment round fails
+ * there when Pi adds a provider. Ids from Pi releases newer than the pin are
+ * added ahead of the round: users run the router on their own Pi version.
+ * google-ai-ultra: Pi 1.9.0.
  */
 export const PI_BUILTIN_PROVIDER_IDS: ReadonlySet<string> = new Set([
   'amazon-bedrock',
   'ant-ling',
   'anthropic',
+  'azure',
   'azure-openai-responses',
   'baseten',
   'cerebras',
@@ -188,6 +195,7 @@ export const PI_BUILTIN_PROVIDER_IDS: ReadonlySet<string> = new Set([
   'fireworks',
   'github-copilot',
   'google',
+  'google-ai-ultra',
   'google-vertex',
   'groq',
   'huggingface',
@@ -207,8 +215,10 @@ export const PI_BUILTIN_PROVIDER_IDS: ReadonlySet<string> = new Set([
   'qwen-token-plan',
   'qwen-token-plan-cn',
   'qwen-token-plan-individual',
+  'qwen-token-plan-individual-cn',
   'radius',
   'together',
+  'typesafe',
   'vercel-ai-gateway',
   'xiaomi',
   'xiaomi-token-plan-ams',
