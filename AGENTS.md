@@ -125,7 +125,7 @@
   with Pi's catalog (3861 passing / 3 skipped) + the pi 1.10.0 host alignment
   incl. the Ollama merge's picker-field round-trip (3884 passing / 3 skipped)
   + the orchestrator false-kill pins with the silent-skip hang fix (3930
-  passing / 3 skipped) + the orchestrator pin round batches 1–2 (3949
+  passing / 3 skipped) + the orchestrator pin round batches 1–3 (3959
   passing / 3 skipped);
   do not lower the
   bar to a count).
