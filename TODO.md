@@ -408,6 +408,31 @@ MIT), so the notice must not be dropped before that is settled.
 
 ## 🔭 **Future Tasks (registered)**
 
+### Host-side findings from the PR #236 review (2026-12-12) — owner decision needed
+
+Both surfaced by Sourcery on the 1.10.0 alignment PR and verified against the
+1.10.0 sources; neither is fixable here without reimplementing host request or
+prompt shaping (the router shapes no provider payload — it forwards `options`
+unchanged, `src/stream-proxy.ts:128-163`).
+
+- **`off` thinking on the `gpt-6.3-astra` family still reasons.** Pi's own
+  catalog declares `thinkingLevelMap: { off: null, minimal: null }` for it
+  (`pi-ai/dist/providers/data/openai.json`), i.e. "these levels are
+  unsupported". `openai-responses.js` then omits the `reasoning` parameter
+  (`thinkingLevelMap.off !== null` is the guard that would send
+  `effort: "none"`) and OpenAI applies its default effort. Fix belongs
+  upstream: either the catalog maps `off` to `none`, or Pi refuses the level
+  instead of silently reasoning.
+- **A routed model is told it is `Router (dynamic)`.** `_promptModel()` reads
+  `agent.state.model` when the prompt is built
+  (`pi-coding-agent/dist/core/agent-session.js:1159-1162`), before routing
+  picks the served model for that request. Substituting the served identity
+  means rewriting Pi's system prompt per request — the same per-request prompt
+  change that keeps the prompt cache stable today. Consequence: a model Pi
+  added the section for (Qwen4 35B A3B reasoning) does not get it when routed.
+
+---
+
 ### ✅ **Post-spike-merge mutation triage: classification/HINT region in stream-orchestrator — CLOSED 2026-11-08** (owner-mandated 2026-10-15)
 
 The slice-by-slice record (slice 1, slice 2 with its test rounds, slice 3) is in
@@ -671,13 +696,15 @@ Pick up in a later round, each as its own plan where noted (§11):
   `docs/research/2026-12-12-pi-1.10.0-alignment.md`). The three pi
   devDependency pins move from exactly 1.8.0 to exactly 1.10.0 (spanning
   1.9.0/1.9.1). Verified: tsc, lint gate (0 findings), `test:coverage`
-  3861 passed / 3 skipped with thresholds unchanged, build, `npm audit` 0,
-  `run-router-shape.sh` and `run-retry-matrix.sh` (Pi 1.10.0 from the repo's
-  `node_modules/.bin`) exit 0 against the 1.6.0 baselines. No extension
-  change needed beyond the denylist (PR #235). Open: a live interactive
-  session on 1.10.0 with real providers; the installed CLI is still 1.8.0.
-  Watch item: the system prompt names `Router (dynamic)`, not the served
-  model.
+  3862 passed / 3 skipped with thresholds unchanged, build, `npm audit` 0,
+  `run-router-shape.sh` (Pi from the repo's `node_modules`) and
+  `run-retry-matrix.sh` against the **installed 1.10.0 CLI** — both exit 0
+  against the 1.6.0 baselines, and the repo-binary matrix run agrees. No
+  extension change needed beyond the denylist (PR #235); the review round
+  fixed the Ollama merge dropping `rank`/`label`/
+  `samplingParamsByThinkingLevel`. Open: a live interactive session on
+  1.10.0 with real providers. Watch item: the system prompt names
+  `Router (dynamic)`, not the served model.
 - ✅ **Pi 1.8.0 alignment round — DONE 2026-12-03** (PR #227, `07c9958`;
   report
   `docs/research/2026-12-03-pi-1.8.0-alignment.md`). The three pi

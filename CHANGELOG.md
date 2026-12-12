@@ -18,6 +18,11 @@
   sidecar decoded each chunk on its own, so a character split across two chunks
   arrived as replacement characters. Bodies above 256 KiB are now refused with
   413.
+- **A merged Ollama registration keeps the user's `rank`, `label` and
+  `samplingParamsByThinkingLevel`.** The merge round-trip rebuilt Pi-known
+  entries from a field allow-list that omitted those three, so registering one
+  scan-only model also re-sorted the `/model` list (Pi orders it by `rank`)
+  and dropped per-thinking-level sampling overrides.
 - **A model group named like a Pi provider can no longer wipe that provider's
   models.** The load-time guard missed `azure`, `qwen-token-plan-individual-cn`
   and `typesafe` (all in Pi 1.8.0) and `google-ai-ultra` (Pi 1.9.0). A user
