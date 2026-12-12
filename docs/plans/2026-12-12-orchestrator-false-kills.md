@@ -1,6 +1,6 @@
 # Orchestrator survivors hidden behind build kills: the 56 rows ledgered SUITE-KILLED by `release-rehearsal`
 
-**Status:** proposed, 2026-12-12. Follows from the recheck in `docs/mutation-triage.md` ("Recheck of the 88 carry-over rows", PR #237). Related, not merged with: `2026-11-24-orchestrator-pin-round.md` (the 210 OPEN rows; a different set).
+**Status:** done, 2026-12-12 (45 killed, 11 equivalent, 0 open; outcome in `docs/mutation-triage.md`, "Outcome of the 56 orchestrator survivors"). Follows from the recheck in `docs/mutation-triage.md` ("Recheck of the 88 carry-over rows", PR #237). Related, not merged with: `2026-11-24-orchestrator-pin-round.md` (the 210 OPEN rows; a different set).
 
 **Verified against:** `main` @ `196988d`. The 56 rows are the `src/stream-orchestrator.ts` survivors of a recheck on a clean `f0f04f6` tree with `test/release-rehearsal.test.ts` excluded (nightly 2026-12-11, run 48859186459). Ledger rows matched by file, mutator, replacement, original and context. Not verified: whether each of the 56 is a gap or equivalent (that is step 1).
 
@@ -35,5 +35,5 @@ Batch sizes are counts of the 56 recheck rows by line range (3 + 5 + 9 + 4 + 6 +
 
 ## Open decisions
 
-- Batch A: export `extractContextWindowFromError` for a direct test, or drive it through the overflow path of `walkCandidates` (no production change). Recommendation: drive it, so nothing is exported for a test.
-- Whether batches F and G wait for the breaker/collapse fixtures planned in the pin round, to share them.
+- Batch A: decided, drive `extractContextWindowFromError` through the overflow path (nothing exported for a test).
+- Batches F and G: decided, built on `walkStubWorld` (no shared fixture with the pin round was needed); the pin round can reuse `test/orchestrator-probe-collapse-pins.test.ts`.

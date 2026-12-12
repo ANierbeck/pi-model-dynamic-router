@@ -14,7 +14,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { StreamOrchestrator } from '../src/stream-orchestrator.ts';
 import { runAsSubCall } from '../src/subcall-scope.ts';
-import { toolFollowUpMessages } from './helpers/stream-fixtures.ts';
+import { routerLog, warnLog } from '../src/logger.ts';
+import { followUpMessages, followUpWorld, turnMessages } from './helpers/dynamic-group-world.ts';
 
 vi.mock('../src/logger.ts', async (orig) => {
   const actual = await orig<typeof import('../src/logger.ts')>();
@@ -26,94 +27,6 @@ vi.mock('../src/logger.ts', async (orig) => {
     errorLog: vi.fn(),
   };
 });
-
-const GROUPS = {
-  dynamic: { method: 'dynamic' },
-  planning: { method: 'best', fallback_groups: ['standard'] },
-  code_complex: { method: 'best', fallback_groups: ['simple'] },
-  standard: { method: 'best', fallback_groups: ['simple'] },
-  simple: { method: 'best' },
-};
-
-const POOLS: Record<string, { candidates: string[]; selected: string }> = {
-  planning: { candidates: ['claude/opus', 'claude/sonnet'], selected: 'claude/opus' },
-  code_complex: { candidates: ['mistral/large', 'mistral/glm'], selected: 'mistral/large' },
-  standard: { candidates: ['mistral/glm', 'mistral/small'], selected: 'mistral/glm' },
-  simple: {
-    candidates: ['openrouter/cheap:free', 'mistral/tiny'],
-    selected: 'openrouter/cheap:free',
-  },
-};
-
-const turnMessages = [{ role: 'user', content: 'plan the refactor', timestamp: 1 }];
-const followUpMessages = toolFollowUpMessages('plan the refactor');
-
-function followUpWorld(opts: { limited?: string[]; free?: string[]; pools?: typeof POOLS } = {}) {
-  const pools = { ...POOLS, ...opts.pools };
-  const limited = new Set(opts.limited ?? []);
-  const breakerOpen = new Set<string>();
-  let classification: any = { category: 'planning' };
-  const ctx: any = {
-    // The request batch of the selection state (unused by these tests).
-    selectionBatch: { begin: () => {}, end: () => {}, commit: () => {} },
-    cfg: {
-      model_groups: GROUPS,
-      model_metrics: {},
-      providers: { openrouter: { free_models: opts.free ?? [] } },
-    },
-    cache: {},
-    router: { allDiscoveredRefs: () => [], getTopModels: () => ({ models: [] }) },
-    lastDynamicModel: '',
-    lastClassifiedCategory: undefined,
-    escalation: { level: 'standard' },
-    sessionCtx: undefined,
-    resolve: (name: string) => {
-      const p = pools[name];
-      return p ? { candidates: [...p.candidates], selected: p.selected } : null;
-    },
-    extractLastUserPrompt: () => 'plan the refactor',
-    extractLastAssistantSnippet: () => '',
-    detectHintDirectly: vi.fn(() => null),
-    isCompactionTurn: () => false,
-    isLimited: (ref: string) => limited.has(ref),
-    isBreakerOpen: (ref: string) => breakerOpen.has(ref),
-    isLocalProvider: () => false,
-    clearLimit: () => {},
-    lookupGdp: () => null,
-    getGroupForCategory: (category: string) => category,
-    classifyPrompt: vi.fn(async () => classification),
-  };
-  const orch = new StreamOrchestrator(ctx);
-  const drive = vi.spyOn(orch, 'driveStream').mockResolvedValue(undefined as never);
-  const open = async (
-    messages: any[],
-    tools?: unknown[]
-  ): Promise<{ candidates: string[]; group: string | undefined }> => {
-    const before = drive.mock.calls.length;
-    orch.groupStream(
-      { provider: 'router', id: 'dynamic', api: 'openai-completions' } as any,
-      { messages, ...(tools ? { tools } : {}) } as any,
-      undefined
-    );
-    await vi.waitFor(() => expect(drive.mock.calls.length).toBeGreaterThan(before));
-    const a = drive.mock.calls[before] as unknown as any[];
-    return { candidates: a[1] as string[], group: a[5] as string | undefined };
-  };
-  return {
-    ctx,
-    open,
-    classifyPrompt: ctx.classifyPrompt as ReturnType<typeof vi.fn>,
-    limit: (ref: string) => limited.add(ref),
-    openBreaker: (ref: string) => breakerOpen.add(ref),
-    setPool: (name: string, p: { candidates: string[]; selected: string }) => {
-      pools[name] = p;
-    },
-    unlimit: (ref: string) => limited.delete(ref),
-    classifyAs: (c: any) => {
-      classification = c;
-    },
-  };
-}
 
 beforeEach(() => vi.clearAllMocks());
 
@@ -302,6 +215,20 @@ describe('a continue turn keeps the previous model', () => {
     expect(d.candidates.slice(0, 2)).toEqual(['claude/opus', 'claude/sonnet']);
     // the failure cascade behind it is the group's ranking plus its fallback groups, unchanged
     expect(d.candidates).toEqual(['claude/opus', 'claude/sonnet', 'mistral/glm', 'mistral/small']);
+    // the override of the ranking is narrated, naming both models
+    expect(routerLog).toHaveBeenCalledWith(
+      '[routing] continue keeps claude/opus (the ranking would have led with claude/sonnet)'
+    );
+  });
+
+  it('a continue turn whose previous model already leads the ranking logs no override', async () => {
+    const w = followUpWorld();
+    await w.open(turnMessages); // planning: opus leads and serves
+    w.ctx.lastDynamicModel = 'claude/opus';
+    w.classifyAs(inherited);
+    const d = await w.open(continueTurn);
+    expect(d.candidates[0]).toBe('claude/opus');
+    expect(routerLog).not.toHaveBeenCalledWith(expect.stringContaining('continue keeps'));
   });
 
   it('the kept model also drives the run: the tool follow-up that follows starts on it', async () => {
@@ -374,5 +301,111 @@ describe('a continue turn keeps the previous model', () => {
     await flippedRanking(w);
     const d = await runAsSubCall(() => w.open(continueTurn));
     expect(d.candidates[0]).toBe('claude/sonnet');
+  });
+});
+
+describe('orchestrator false-kill batches B and D: dynamic-path seams', () => {
+  /** The terminal error text of a groupStream whose routing threw. */
+  async function errorTextOf(
+    w: ReturnType<typeof followUpWorld>,
+    messages: any[]
+  ): Promise<string> {
+    const stream: AsyncIterable<any> = await new StreamOrchestrator(w.ctx).groupStream(
+      { provider: 'router', id: 'dynamic', api: 'openai-completions' } as any,
+      { messages } as any,
+      undefined
+    );
+    let text = '';
+    for await (const ev of stream) {
+      if (ev.type === 'error') {
+        text += (ev.error?.content ?? []).map((c: any) => String(c?.text ?? '')).join('');
+        text += String(ev.error?.errorMessage ?? '');
+      }
+    }
+    return text;
+  }
+
+  it('a tool follow-up whose run group no longer resolves continues in the base group, current ref first', async () => {
+    const w = followUpWorld();
+    await w.open(turnMessages); // run = planning
+    const resolve = w.ctx.resolve;
+    w.ctx.resolve = (name: string) => (name === 'planning' ? null : resolve(name));
+    w.ctx.lastDynamicModel = 'claude/sonnet';
+    const d = await w.open(followUpMessages);
+    expect(d.group).toBe('simple');
+    expect(d.candidates).toEqual(['claude/sonnet', 'openrouter/cheap:free', 'mistral/tiny']);
+  });
+
+  it('a tool follow-up with no group to fall back to says so, not a destructuring error', async () => {
+    const w = followUpWorld();
+    w.ctx.resolve = () => null;
+    w.ctx.lastDynamicModel = 'claude/sonnet';
+    const text = await errorTextOf(w, followUpMessages);
+    expect(text).toContain('No fallback model for tool follow-up');
+  });
+
+  it('the classifier notice reaches the session UI as a warning', async () => {
+    const w = followUpWorld();
+    const notify = vi.fn();
+    w.ctx.sessionCtx = { ui: { notify } };
+    w.classifyPrompt.mockImplementationOnce(async (_p: string, opts: any) => {
+      opts.notify('classifier fell back');
+      return { category: 'planning' };
+    });
+    await w.open(turnMessages);
+    expect(notify).toHaveBeenCalledWith('classifier fell back', 'warning');
+  });
+
+  it('a classifier notice without a session context is dropped; the turn still routes by its category', async () => {
+    const w = followUpWorld();
+    w.classifyPrompt.mockImplementationOnce(async (_p: string, opts: any) => {
+      opts.notify('classifier fell back');
+      return { category: 'code_complex' };
+    });
+    const d = await w.open(turnMessages);
+    expect(d.group).toBe('code_complex');
+  });
+
+  it('a model HINT routes without a session context (no model registry yet)', async () => {
+    const w = followUpWorld();
+    w.ctx.router.allDiscoveredRefs = () => ['mistral/glm'];
+    w.classifyAs({ hintType: 'model', hintTarget: 'mistral/glm' });
+    const d = await w.open(turnMessages);
+    expect(d.candidates).toEqual(['mistral/glm']);
+  });
+
+  it('a pin-only prompt (nothing after the HINT head) is not classified a second time', async () => {
+    const w = followUpWorld();
+    w.ctx.extractLastUserPrompt = () => 'HINT use group planning';
+    w.classifyAs({ hintType: 'group', hintTarget: 'planning' });
+    await w.open(turnMessages);
+    expect(w.classifyPrompt).toHaveBeenCalledTimes(1);
+  });
+
+  it('a pin with content classifies the content once more, with the HINT head removed', async () => {
+    const w = followUpWorld();
+    w.ctx.extractLastUserPrompt = () => 'HINT use group planning and refactor it';
+    w.classifyAs({ hintType: 'group', hintTarget: 'planning' });
+    await w.open(turnMessages);
+    expect(w.classifyPrompt).toHaveBeenCalledTimes(2);
+    const second = w.classifyPrompt.mock.calls[1]![0] as string;
+    expect(second).not.toMatch(/^HINT/);
+    expect(second).toContain('refactor it');
+  });
+
+  it('a failed content classification behind a valid pin keeps the pin and warns', async () => {
+    const w = followUpWorld();
+    w.ctx.extractLastUserPrompt = () => 'HINT use group planning and refactor it';
+    w.classifyAs({ hintType: 'group', hintTarget: 'planning' });
+    w.classifyPrompt
+      .mockImplementationOnce(async () => ({ hintType: 'group', hintTarget: 'planning' }))
+      .mockRejectedValueOnce(new Error('classifier down'));
+    const d = await w.open(turnMessages);
+    expect(d.group).toBe('planning');
+    expect(d.candidates[0]).toBe('claude/opus');
+    expect(warnLog).toHaveBeenCalledWith(
+      '[dynamic] pinned turn: content classification failed, keeping previous category',
+      expect.any(Error)
+    );
   });
 });

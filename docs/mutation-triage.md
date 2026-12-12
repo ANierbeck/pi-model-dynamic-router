@@ -1965,10 +1965,36 @@ Ids are written `#id`, source lines `L<line>`.
 - #1250 `&&` → `||` on the turn check (L560): **KILLED** by the same file (current-turn `getCurModel`). The earlier full-suite kill of this mutant is not trusted: it does not type-check (TS18048 on `turnStartMs > 0`), so it may have been a release-rehearsal build kill.
 - #1304 `runtime?.hasConfiguredAuth?.(provId)` → `runtime?.hasConfiguredAuth(provId)` (L664): EQUIVALENT. The loop is only reached when `canAnswerAuth` is true, which means `hasConfiguredAuth` is a function.
 
-**src/stream-orchestrator.ts (56) — OPEN, not pinned in this round.** They sit in the probe and failover paths (`probeAttempt`, `collapseAttempt`, `st.until`, `result.reason`, `observeFailure`) and the warn/fallback branches of `walkCandidates` and `pinnedTurn`. Each needs a stream-level test with a driven orchestrator, not a unit call. They get their own PR (owner decision 2026-12-12), alongside `docs/plans/2026-11-24-orchestrator-pin-round.md` (210 OPEN). `extractContextWindowFromError` is private, and `test/overflow-try-larger.test.ts` tests its own copy, which cannot kill a mutant in `src/`.
+**src/stream-orchestrator.ts (56) — OPEN, not pinned in this round.** They sit in the probe and failover paths (`probeAttempt`, `collapseAttempt`, `st.until`, `result.reason`, `observeFailure`) and the warn/fallback branches of `walkCandidates` and `pinnedTurn`. Each needs a stream-level test with a driven orchestrator, not a unit call. They got their own PR (owner decision 2026-12-12); the outcome is in the next section. The 210 OPEN rows stay with `docs/plans/2026-11-24-orchestrator-pin-round.md`. `extractContextWindowFromError` is private, and `test/overflow-try-larger.test.ts` tests its own copy, which cannot kill a mutant in `src/`.
 
 Corrections made during this round and its review:
 - The routing L539/L560 survivors were first read as "whole condition → `true`". They are sub-expressions of the guard.
 - A first pin for #1234 claimed a kill and did not kill. It was removed, not kept as a false pin.
 - Review of PR #237: #1232/#1234/#1249/#1251 and #239 were first ruled EQUIVALENT by type; with a wrong-typed input they are observable and are now pinned.
 - The build-runner scan is a heuristic. It covers `test/**/*.test.ts` with string and argv-array spawn forms, a `tsc` call and a rehearsal import. A build reached only through a helper module outside `*.test.ts` is not seen.
+
+## Outcome of the 56 orchestrator survivors (2026-12-12, branch test/orchestrator-survivors-2026-12-12)
+
+Plan: `docs/plans/2026-12-12-orchestrator-false-kills.md`. The 56 `src/stream-orchestrator.ts` rows were ledgered SUITE-KILLED only by `test/release-rehearsal.test.ts` (a build kill). Each was pinned with `scripts/mutation-recheck.ts --tests <file>` (type check per mutant, then the pin file): **45 KILLED, 11 EQUIVALENT, 0 OPEN.** The ids are those of the 2026-12-11 nightly (run 48859186459).
+
+**KILLED (45):**
+- Batch A, `extractContextWindowFromError` (#1990, #1997, #2001) by `test/orchestrator-overflow-parse.test.ts`, which drives the private parser through the overflow path of `driveStream` (nothing is exported for a test).
+- Batch B (#2035 `recordServedRef` group guard, #2107 and #2120 `planToolFollowUp`, #2210 classifier notify) and batch D (#2554 continue narration, #2609 and #2611 `classifyBehindPin`) by `test/orchestrator-walk-pins.test.ts` and `test/tool-follow-up-group.test.ts` (its harness moved to `test/helpers/dynamic-group-world.ts`).
+- Batch C, hint decision records (#2283, #2305, #2306, #2310, #2312, #2316, #2318) by `test/hint-correction-prev-turn.test.ts`: a group HINT's correction record names the served ref, a model HINT writes exactly one `mhint` outcome record and no correction.
+- Batch E, thrown-open wording and warn gate, free-day-cap hook (#2704, #2706, #2709, #2775) by `test/orchestrator-walk-pins.test.ts`.
+- Batches F and G, the forced breaker probe (#3092, #3103, #3129-#3131, #3137, #3142, #3145-#3147, #3151, #3169, #3170) and the cooldown collapse retry (#3193, #3225, #3226, #3238, #3242, #3243, #3247, #3250, #3293, #3312, #3313) by `test/orchestrator-probe-collapse-pins.test.ts`.
+
+**EQUIVALENT (11):**
+- #1965 `outer?.reason` in `openCandidateAttempt` (L60): the listener that reads it is registered only when `outer` exists; the mutant fails TS18048.
+- #2274 `'hintType' in classification` → `true` (L744): the inner branches test `hintType` themselves.
+- #2279 `if (log)` → `true` (L746): with the decision log off the writers throw on a null config and swallow it (fail-open), so no record is written either way. The log-off test pins that nothing is written.
+- #2489 `sessionCtx?.modelRegistry` inside the arrow of the hint fallback pool (L922): sessionCtx is defined under the enclosing `if`.
+- #2784, #2786 finite-check on `result.resetAtMs` (L1414): `resetInMs` only feeds `> 0 && <= waitMaxMs`, which NaN and ±Infinity fail anyway.
+- #3034, #3036 `allFailed && groupName` (L1672): `allFailed` is invariantly true at that point and `getFallbackGroup(undefined)` is null. Read from the code, not proven; a path that leaves the loop without an error and with candidates would break it.
+- #3084, #3086 `st.open && st.until !== undefined` in the breaker pick (L1731): `undefined < soonestUntil` is false.
+- #3351 `!prev` → `false` in `extractPreviousUserMessage` (L2010): `prev.content` throws inside the try, whose catch returns `undefined`.
+
+#1965, #2784 and #2786 were ruled by reading the code only; the other equivalents were also run through the recheck and survived with the pins in place.
+
+The 56 ledger rows in `docs/mutation-data/nightly-orch-n12.json` carry these verdicts. The row at L1708 (`st.open || st.until !== undefined`, id 3072) is not in the nightly's undetected set, so it was never rechecked; it is the same redundant guard as #3084/#3086 and is ruled EQUIVALENT by reading, with those two.
+
