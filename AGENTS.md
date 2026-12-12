@@ -122,7 +122,8 @@
   3 skipped), and the pre-release review fixes t1–t4 (empty-candidate walk
   terminates, literal prompt tokens, breaker tuning re-synced, UTF-8 body
   reads; 3859 passing / 3 skipped), and the builtin-provider denylist synced
-  with Pi's catalog (3861 passing / 3 skipped); do not lower the
+  with Pi's catalog (3861 passing / 3 skipped) + the pi 1.10.0 host alignment
+  (3861 passing / 3 skipped); do not lower the
   bar to a count).
   Don't lower the `coverage.thresholds` in `vitest.config.ts` to unblock a
   red run — fix the actual regression.
