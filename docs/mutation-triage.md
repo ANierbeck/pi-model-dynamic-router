@@ -1942,3 +1942,30 @@ The other 16 of the 88 are killed by a behavioural test (`release-rehearsal` is 
 Tooling defect, open: `scripts/mutation-recheck.ts` counts any failing test file as a kill. A test that fails on a compile or pack error is not a behavioural kill. Fix planned: a kill requires a failing assertion, not a build failure. The owner decides whether this round or a separate `fix:` commit carries it.
 
 The 4 NEW literals of the empty-candidate narration (`src/stream-orchestrator.ts:1169, 1171, 1172, 1174`) are pinned in `test/walk-empty-candidates.test.ts`. The mutants are killed by that file (killer named, `scripts/mutation-recheck.ts --tests`). The helper `test/helpers/walk-stub-ctx.ts` gained an optional `drive` argument, which is backward compatible. The four ledger rows are not yet changed from NEW; that happens in the ledger round, after the owner has decided on the 68 survivors above.
+
+---
+
+## Outcome of the 68 survivors (2026-12-12, branch test/mutation-recheck-2026-12-12)
+
+The 68 are the survivors of the recheck above, after the build-kill fix (`fix: mutation recheck no longer counts build failures as kills`). Verdicts with the reason, per file:
+
+**src/metrics.ts (6) — all EQUIVALENT, no pin:**
+- 520 `!modelRegistry` → `false` in `registryCost`: the guard is redundant, because `registryPriceStrict` returns null without a registry.
+- 522 `catch` body → `{}` in `registryCost`: the function returns `undefined` instead of `null`, and its only caller (`resolveCostPerM`) tests `if (regCost)` for truthiness.
+- 526 `!modelRegistry` → `false` in `registryPriceStrict`: `findRegistryModel` returns `undefined` without a registry, so the result is still `null`.
+- 589 `[]` → `["Stryker was here"]` in the discovered-model lookup: a string element never matches a real ref (`undefined/undefined` is not a model).
+- 469 `catch` body → `{}` in the free-definition gate: the `registryPrice` binding stays `undefined`, so `undefined === null` is false, the same as the `return false` it replaces.
+- 239 `typeof registryCw === 'number'` → `true`: `contextWindow` is typed `number`, and `undefined > 0` is false, so the fall-through is unchanged.
+
+**src/routing.ts (6):**
+- 347 `v !== null` → `true` in the `min_gdpval_pct` gate: **KILLED** by `test/routing-recheck-pins.test.ts` (an unscored ref in a pool whose maximum is 0 has threshold 0 and must be dropped).
+- 1232 and 1249 `typeof turnStartMs === 'number'` → `true`: EQUIVALENT. `turnStartMs` is `number | undefined`, and `undefined > 0` is false.
+- 1234 and 1251 `turnStartMs > 0` → `true`: EQUIVALENT. Timestamps are ≥ 0, so `curModelAt < 0` and `turnDriverAt < 0` are false, and the original returns the same value.
+- 664 `runtime?.hasConfiguredAuth?.(provId)` → `runtime?.hasConfiguredAuth(provId)`: EQUIVALENT. The loop is only reached when `canAnswerAuth` is true, which means `hasConfiguredAuth` is a function.
+- Also killed in this round: 560 `&&` → `||` (id 1250) by the same file (current-turn `getCurModel`).
+
+**src/stream-orchestrator.ts (56) — OPEN, not pinned in this round.** They sit in the probe and failover paths (`probeAttempt`, `collapseAttempt`, `st.until`, `result.reason`, `observeFailure`) and the warn/fallback branches of `walkCandidates` and `pinnedTurn`. Each needs a stream-level test with a driven orchestrator, not a unit call. They are carried by `docs/plans/2026-11-24-orchestrator-pin-round.md` (210 OPEN; these 56 are added to that plan as a new batch). `extractContextWindowFromError` is private, and `test/overflow-try-larger.test.ts` tests its own copy, which cannot kill a mutant in `src/`.
+
+Two corrections to my working notes of this round, both found by the rerun:
+- The routing 539/560 survivors were first read as "whole condition → `true`". They are single sub-expressions, and the whole-condition mutant is `LogicalOperator`, which the earlier full-suite run had already killed.
+- The first pin for 1234 claimed a kill and did not kill. It was removed, not kept as a false pin.
