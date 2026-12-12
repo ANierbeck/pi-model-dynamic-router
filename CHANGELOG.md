@@ -18,6 +18,11 @@
   sidecar decoded each chunk on its own, so a character split across two chunks
   arrived as replacement characters. Bodies above 256 KiB are now refused with
   413.
+- **A model group named like a Pi provider can no longer wipe that provider's
+  models.** The load-time guard missed `azure`, `qwen-token-plan-individual-cn`
+  and `typesafe` (all in Pi 1.8.0) and `google-ai-ultra` (Pi 1.9.0). A user
+  group with one of these names replaced Pi's model list for that provider. A
+  test now checks the list against Pi's catalog on every host upgrade.
 
 ## [2.0.1] — 2026-12-03 — Classifier chain remembers failures, honest comparator log, sidecar fixes
 
