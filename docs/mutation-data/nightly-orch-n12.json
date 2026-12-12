@@ -64,10 +64,10 @@
    "StringLiteral",
    "\"\"",
    "Survived",
-   "survived",
-   "OPEN",
-   "",
-   "survives the full suite; not ruled on yet. Mechanical cluster hint (by mutator, not a verdict): text (narration, pushError, a log line naming a decision, or a seam argument). Follow-up: docs/plans/2026-11-24-orchestrator-pin-round.md",
+   "killed",
+   "REAL-KILLED",
+   "test/orchestrator-pin-round-b1.test.ts",
+   "pinned in test/orchestrator-pin-round-b1.test.ts (recheck 2026-12-12; 2026-12-11 nightly id #1981)",
    "'abort'",
    "// listener per failed candidate on the caller's signal.\nouter?.removeEventListener('abort', onOuterAbort);\nif (!controller.signal.aborted)"
   ],
@@ -92,10 +92,10 @@
    "StringLiteral",
    "\"\"",
    "Survived",
-   "survived",
-   "OPEN",
-   "",
-   "survives the full suite; not ruled on yet. Mechanical cluster hint (by mutator, not a verdict): text (narration, pushError, a log line naming a decision, or a seam argument). Follow-up: docs/plans/2026-11-24-orchestrator-pin-round.md",
+   "killed",
+   "REAL-KILLED",
+   "test/orchestrator-pin-round-b1.test.ts",
+   "pinned in test/orchestrator-pin-round-b1.test.ts (recheck 2026-12-12; 2026-12-11 nightly id #1986)",
    "'router abandoned this candidate'",
    "if (!controller.signal.aborted)\ncontroller.abort(new Error('router abandoned this candidate'));\n},"
   ],
@@ -162,10 +162,10 @@
    "StringLiteral",
    "\"\"",
    "Survived",
-   "survived",
-   "OPEN",
-   "",
-   "survives the full suite; not ruled on yet. Mechanical cluster hint (by mutator, not a verdict): text (narration, pushError, a log line naming a decision, or a seam argument). Follow-up: docs/plans/2026-11-24-orchestrator-pin-round.md",
+   "killed",
+   "REAL-KILLED",
+   "test/orchestrator-pin-round-b1.test.ts",
+   "pinned in test/orchestrator-pin-round-b1.test.ts (recheck 2026-12-12; 2026-12-11 nightly id #2018)",
    "'failed'",
    "const phrase =\nsummary.kinds.length === 1 ? (KIND_PHRASE[summary.kinds[0]] ?? 'failed') : 'failed';\nconst secs = Math.max(1, Math.round(summary.spanMs / 1000));"
   ],
@@ -176,10 +176,10 @@
    "StringLiteral",
    "\"\"",
    "Survived",
-   "survived",
-   "OPEN",
-   "",
-   "survives the full suite; not ruled on yet. Mechanical cluster hint (by mutator, not a verdict): text (narration, pushError, a log line naming a decision, or a seam argument). Follow-up: docs/plans/2026-11-24-orchestrator-pin-round.md",
+   "killed",
+   "REAL-KILLED",
+   "test/orchestrator-pin-round-b1.test.ts",
+   "pinned in test/orchestrator-pin-round-b1.test.ts (recheck 2026-12-12; 2026-12-11 nightly id #2025)",
    "'several distinct models failed'",
    ");\nconst evidence = summary ? breakerEvidencePhrase(summary) : 'several distinct models failed';\nconst hint = isLocalProviderName(provider)"
   ],
@@ -194,8 +194,8 @@
    "OPEN",
    "",
    "survives the full suite; not ruled on yet. Mechanical cluster hint (by mutator, not a verdict): text (narration, pushError, a log line naming a decision, or a seam argument). Follow-up: docs/plans/2026-11-24-orchestrator-pin-round.md",
-   "`[router] ${provider} looks wedged: ${evidence} — skipping its models for ${ctx.wedgeCooldownText(ref)}`",
-   "routerLog(\n`[router] ${provider} looks wedged: ${evidence} — skipping its models for ${ctx.wedgeCooldownText(ref)}`\n);"
+   "`[router] ${provider} looks wedged: ${evidence} \u2014 skipping its models for ${ctx.wedgeCooldownText(ref)}`",
+   "routerLog(\n`[router] ${provider} looks wedged: ${evidence} \u2014 skipping its models for ${ctx.wedgeCooldownText(ref)}`\n);"
   ],
   [
    "src/stream-orchestrator.ts",
@@ -218,10 +218,10 @@
    "StringLiteral",
    "\"Stryker was here!\"",
    "Survived",
-   "survived",
-   "OPEN",
-   "",
-   "survives the full suite; not ruled on yet. Mechanical cluster hint (by mutator, not a verdict): text (narration, pushError, a log line naming a decision, or a seam argument). Follow-up: docs/plans/2026-11-24-orchestrator-pin-round.md",
+   "killed",
+   "REAL-KILLED",
+   "test/orchestrator-pin-round-b1.test.ts",
+   "pinned in test/orchestrator-pin-round-b1.test.ts (recheck 2026-12-12; 2026-12-11 nightly id #2044)",
    "''",
    "this.ctx.runGroup = null;\nthis.ctx.runDriver = '';\n}"
   ],
@@ -246,10 +246,10 @@
    "StringLiteral",
    "\"\"",
    "Survived",
-   "survived",
-   "OPEN",
-   "",
-   "survives the full suite; not ruled on yet. Mechanical cluster hint (by mutator, not a verdict): text (narration, pushError, a log line naming a decision, or a seam argument). Follow-up: docs/plans/2026-11-24-orchestrator-pin-round.md",
+   "killed",
+   "REAL-KILLED",
+   "test/tool-follow-up-group.test.ts",
+   "already pinned by test/tool-follow-up-group.test.ts (recheck 2026-12-12) (recheck 2026-12-12; 2026-12-11 nightly id #2122)",
    "'No fallback model for tool follow-up'",
    "const base = this.resolveBaseGroup();\nif (!base) throw new Error('No fallback model for tool follow-up');\nconst { group, res } = base;"
   ],
@@ -274,10 +274,10 @@
    "LogicalOperator",
    "(ref === keep || this.ctx.isLocalProvider(ref)) && !isMetaRouterRef(ref) && !isFreeModelRef(ref, cfg.providers, cache.available_models)",
    "Survived",
-   "survived",
-   "OPEN",
-   "",
-   "survives the full suite; not ruled on yet. Mechanical cluster hint (by mutator, not a verdict): condition / operator / arithmetic on the walk path. Follow-up: docs/plans/2026-11-24-orchestrator-pin-round.md",
+   "killed",
+   "REAL-KILLED",
+   "test/orchestrator-pin-round-b1.test.ts",
+   "pinned in test/orchestrator-pin-round-b1.test.ts (recheck 2026-12-12; 2026-12-11 nightly id #2140)",
    "ref === keep ||\n        this.ctx.isLocalProvider(ref) ||\n        (!isMetaRouterRef(ref) && !isFreeModelRef(ref, cfg.providers, cache.available_models))",
    "(ref) =>\nref === keep ||\nthis.ctx.isLocalProvider(ref) ||"
   ],
@@ -288,10 +288,10 @@
    "ConditionalExpression",
    "false",
    "Survived",
-   "survived",
-   "OPEN",
-   "",
-   "survives the full suite; not ruled on yet. Mechanical cluster hint (by mutator, not a verdict): condition / operator / arithmetic on the walk path. Follow-up: docs/plans/2026-11-24-orchestrator-pin-round.md",
+   "killed",
+   "REAL-KILLED",
+   "test/orchestrator-pin-round-b1.test.ts",
+   "pinned in test/orchestrator-pin-round-b1.test.ts (recheck 2026-12-12; 2026-12-11 nightly id #2145)",
    "!isMetaRouterRef(ref) && !isFreeModelRef(ref, cfg.providers, cache.available_models)",
    "this.ctx.isLocalProvider(ref) ||\n(!isMetaRouterRef(ref) && !isFreeModelRef(ref, cfg.providers, cache.available_models))\n);"
   ],
@@ -302,10 +302,10 @@
    "ConditionalExpression",
    "true",
    "Survived",
-   "survived",
-   "OPEN",
-   "",
-   "survives the full suite; not ruled on yet. Mechanical cluster hint (by mutator, not a verdict): condition / operator / arithmetic on the walk path. Follow-up: docs/plans/2026-11-24-orchestrator-pin-round.md",
+   "killed",
+   "REAL-KILLED",
+   "test/orchestrator-pin-round-b1.test.ts",
+   "pinned in test/orchestrator-pin-round-b1.test.ts (recheck 2026-12-12; 2026-12-11 nightly id #2149)",
    "kept.length > 0",
    ");\nreturn kept.length > 0 ? kept : refs;\n}"
   ],
@@ -316,10 +316,10 @@
    "EqualityOperator",
    "kept.length >= 0",
    "Survived",
-   "survived",
-   "OPEN",
-   "",
-   "survives the full suite; not ruled on yet. Mechanical cluster hint (by mutator, not a verdict): condition / operator / arithmetic on the walk path. Follow-up: docs/plans/2026-11-24-orchestrator-pin-round.md",
+   "killed",
+   "REAL-KILLED",
+   "test/orchestrator-pin-round-b1.test.ts",
+   "pinned in test/orchestrator-pin-round-b1.test.ts (recheck 2026-12-12; 2026-12-11 nightly id #2151)",
    "kept.length > 0",
    ");\nreturn kept.length > 0 ? kept : refs;\n}"
   ],
@@ -932,10 +932,10 @@
    "CallExpression",
    ";",
    "Survived",
-   "survived",
-   "OPEN",
-   "",
-   "survives the full suite; not ruled on yet. Mechanical cluster hint (by mutator, not a verdict): call or block removed (recording seam, abandon, selection batch). Follow-up: docs/plans/2026-11-24-orchestrator-pin-round.md",
+   "killed",
+   "REAL-KILLED",
+   "test/orchestrator-pin-round-b1.test.ts",
+   "pinned in test/orchestrator-pin-round-b1.test.ts (recheck 2026-12-12; 2026-12-11 nightly id #2588)",
    "this.ctx.selectionBatch.begin();",
    "// a stream opens. A sub-call's walk writes nothing anyway.\nthis.ctx.selectionBatch.begin();\ntry {"
   ],
@@ -1002,10 +1002,10 @@
    "BlockStatement",
    "{}",
    "Survived",
-   "survived",
-   "OPEN",
-   "",
-   "survives the full suite; not ruled on yet. Mechanical cluster hint (by mutator, not a verdict): call or block removed (recording seam, abandon, selection batch). Follow-up: docs/plans/2026-11-24-orchestrator-pin-round.md",
+   "killed",
+   "REAL-KILLED",
+   "test/orchestrator-pin-round-b1.test.ts",
+   "pinned in test/orchestrator-pin-round-b1.test.ts (recheck 2026-12-12; 2026-12-11 nightly id #2596)",
    "{\n      this.ctx.selectionBatch.end();\n    }",
    ");\n} finally {\nthis.ctx.selectionBatch.end();"
   ],
@@ -1016,10 +1016,10 @@
    "CallExpression",
    ";",
    "Survived",
-   "survived",
-   "OPEN",
-   "",
-   "survives the full suite; not ruled on yet. Mechanical cluster hint (by mutator, not a verdict): call or block removed (recording seam, abandon, selection batch). Follow-up: docs/plans/2026-11-24-orchestrator-pin-round.md",
+   "killed",
+   "REAL-KILLED",
+   "test/orchestrator-pin-round-b1.test.ts",
+   "pinned in test/orchestrator-pin-round-b1.test.ts (recheck 2026-12-12; 2026-12-11 nightly id #2597)",
    "this.ctx.selectionBatch.end();",
    "} finally {\nthis.ctx.selectionBatch.end();\n}"
   ],
@@ -1058,10 +1058,10 @@
    "StringLiteral",
    "\"\"",
    "Survived",
-   "survived",
-   "OPEN",
-   "",
-   "survives the full suite; not ruled on yet. Mechanical cluster hint (by mutator, not a verdict): text (narration, pushError, a log line naming a decision, or a seam argument). Follow-up: docs/plans/2026-11-24-orchestrator-pin-round.md",
+   "killed",
+   "REAL-KILLED",
+   "test/tool-follow-up-group.test.ts",
+   "already pinned by test/tool-follow-up-group.test.ts (recheck 2026-12-12) (recheck 2026-12-12; 2026-12-11 nightly id #2613)",
    "'[dynamic] pinned turn: content classification failed, keeping previous category'",
    "warnLog(\n'[dynamic] pinned turn: content classification failed, keeping previous category',\nerr"
   ],
@@ -1086,10 +1086,10 @@
    "StringLiteral",
    "``",
    "Survived",
-   "survived",
-   "OPEN",
-   "",
-   "survives the full suite; not ruled on yet. Mechanical cluster hint (by mutator, not a verdict): text (narration, pushError, a log line naming a decision, or a seam argument). Follow-up: docs/plans/2026-11-24-orchestrator-pin-round.md",
+   "killed",
+   "REAL-KILLED",
+   "test/orchestrator-pin-round-b1.test.ts",
+   "pinned in test/orchestrator-pin-round-b1.test.ts (recheck 2026-12-12; 2026-12-11 nightly id #2618)",
    "`[router] Routing failed: ${detail}`",
    "proxy,\n`[router] Routing failed: ${detail}`,\n`[router] routing failed: ${detail}`,"
   ],
@@ -1100,10 +1100,10 @@
    "StringLiteral",
    "``",
    "Survived",
-   "survived",
-   "OPEN",
-   "",
-   "survives the full suite; not ruled on yet. Mechanical cluster hint (by mutator, not a verdict): text (narration, pushError, a log line naming a decision, or a seam argument). Follow-up: docs/plans/2026-11-24-orchestrator-pin-round.md",
+   "killed",
+   "REAL-KILLED",
+   "test/orchestrator-pin-round-b1.test.ts",
+   "pinned in test/orchestrator-pin-round-b1.test.ts (recheck 2026-12-12; 2026-12-11 nightly id #2619)",
    "`[router] routing failed: ${detail}`",
    "`[router] Routing failed: ${detail}`,\n`[router] routing failed: ${detail}`,\nsourceModel"
   ],
@@ -1159,7 +1159,7 @@
    "survived",
    "EQUIVALENT",
    "",
-   "EQUIVALENT per owner decision 2 of docs/plans/2026-11-04-orchestrator-mutation-triage.md (log text that names no decision is ledgered equivalent): the guard only decides whether warnLog(\"Skipping …\") fires; pushError on the next line is unconditional.",
+   "EQUIVALENT per owner decision 2 of docs/plans/2026-11-04-orchestrator-mutation-triage.md (log text that names no decision is ledgered equivalent): the guard only decides whether warnLog(\"Skipping \u2026\") fires; pushError on the next line is unconditional.",
    "!isExpectedError",
    "const isExpectedError = isExpectedTransientError(errorMsg);\nif (!isExpectedError) warnLog(`[router] Skipping ${ref}: ${errorMsg}`);\npushError(ref, errorMsg);"
   ],
@@ -1187,7 +1187,7 @@
    "survived",
    "EQUIVALENT",
    "",
-   "EQUIVALENT per owner decision 2 of docs/plans/2026-11-04-orchestrator-mutation-triage.md (log text that names no decision is ledgered equivalent): the warnLog(\"Skipping …\") text itself.",
+   "EQUIVALENT per owner decision 2 of docs/plans/2026-11-04-orchestrator-mutation-triage.md (log text that names no decision is ledgered equivalent): the warnLog(\"Skipping \u2026\") text itself.",
    "`[router] Skipping ${ref}: ${errorMsg}`",
    "const isExpectedError = isExpectedTransientError(errorMsg);\nif (!isExpectedError) warnLog(`[router] Skipping ${ref}: ${errorMsg}`);\npushError(ref, errorMsg);"
   ],
@@ -1258,8 +1258,8 @@
    "OPEN",
    "",
    "survives the full suite; not ruled on yet. Mechanical cluster hint (by mutator, not a verdict): text (narration, pushError, a log line naming a decision, or a seam argument). Follow-up: docs/plans/2026-11-24-orchestrator-pin-round.md",
-   "`${label} · ${ref}`",
-   "\nconst prefix = label ? `${label} · ${ref}` : ref;\npushRouterInfoLogged(proxy, `> [router] ${prefix}\\n\\n`);"
+   "`${label} \u00b7 ${ref}`",
+   "\nconst prefix = label ? `${label} \u00b7 ${ref}` : ref;\npushRouterInfoLogged(proxy, `> [router] ${prefix}\\n\\n`);"
   ],
   [
    "src/stream-orchestrator.ts",
@@ -1356,8 +1356,8 @@
    "REAL-KILLED",
    "test/orchestrator-walk-pins.test.ts",
    "pinned after the PR #238 review: killed by the batch A/E pins of the false-kill round (recheck --tests, 2026-12-12) (2026-12-11 nightly id #2777)",
-   "`[router] ${ref} — OpenRouter free-tier daily cap (account-wide): `",
-   "routerLog(\n`[router] ${ref} — OpenRouter free-tier daily cap (account-wide): ` +\n`${limitedCount} :free model(s) limited until ${new Date(untilMs).toISOString()}`"
+   "`[router] ${ref} \u2014 OpenRouter free-tier daily cap (account-wide): `",
+   "routerLog(\n`[router] ${ref} \u2014 OpenRouter free-tier daily cap (account-wide): ` +\n`${limitedCount} :free model(s) limited until ${new Date(untilMs).toISOString()}`"
   ],
   [
    "src/stream-orchestrator.ts",
@@ -1371,7 +1371,7 @@
    "",
    "survives the full suite; not ruled on yet. Mechanical cluster hint (by mutator, not a verdict): text (narration, pushError, a log line naming a decision, or a seam argument). Follow-up: docs/plans/2026-11-24-orchestrator-pin-round.md",
    "`${limitedCount} :free model(s) limited until ${new Date(untilMs).toISOString()}`",
-   "`[router] ${ref} — OpenRouter free-tier daily cap (account-wide): ` +\n`${limitedCount} :free model(s) limited until ${new Date(untilMs).toISOString()}`\n);"
+   "`[router] ${ref} \u2014 OpenRouter free-tier daily cap (account-wide): ` +\n`${limitedCount} :free model(s) limited until ${new Date(untilMs).toISOString()}`\n);"
   ],
   [
    "src/stream-orchestrator.ts",
@@ -1385,7 +1385,7 @@
    "",
    "survives the full suite; not ruled on yet. Mechanical cluster hint (by mutator, not a verdict): text (narration, pushError, a log line naming a decision, or a seam argument). Follow-up: docs/plans/2026-11-24-orchestrator-pin-round.md",
    "''",
-   "const capNextRef = nextAttemptableRef(i + 1);\nconst capSuffix = capNextRef ? `, trying ${capNextRef} …` : '';\npushRouterInfoLogged("
+   "const capNextRef = nextAttemptableRef(i + 1);\nconst capSuffix = capNextRef ? `, trying ${capNextRef} \u2026` : '';\npushRouterInfoLogged("
   ],
   [
    "src/stream-orchestrator.ts",
@@ -1496,8 +1496,8 @@
    "OPEN",
    "",
    "survives the full suite; not ruled on yet. Mechanical cluster hint (by mutator, not a verdict): text (narration, pushError, a log line naming a decision, or a seam argument). Follow-up: docs/plans/2026-11-24-orchestrator-pin-round.md",
-   "`[router] ${ref} rate-limited with known near reset — waiting ${waitSecs}s, then retrying the same model (rate_limit_wait_max_ms=${waitMaxMs})`",
-   "routerLog(\n`[router] ${ref} rate-limited with known near reset — waiting ${waitSecs}s, then retrying the same model (rate_limit_wait_max_ms=${waitMaxMs})`\n);"
+   "`[router] ${ref} rate-limited with known near reset \u2014 waiting ${waitSecs}s, then retrying the same model (rate_limit_wait_max_ms=${waitMaxMs})`",
+   "routerLog(\n`[router] ${ref} rate-limited with known near reset \u2014 waiting ${waitSecs}s, then retrying the same model (rate_limit_wait_max_ms=${waitMaxMs})`\n);"
   ],
   [
    "src/stream-orchestrator.ts",
@@ -1552,8 +1552,8 @@
    "OPEN",
    "",
    "survives the full suite; not ruled on yet. Mechanical cluster hint (by mutator, not a verdict): text (narration, pushError, a log line naming a decision, or a seam argument). Follow-up: docs/plans/2026-11-24-orchestrator-pin-round.md",
-   "`, trying ${nextRef} …`",
-   "const nextRef = nextAttemptableRef(i + 1);\nconst suffix = nextRef ? `, trying ${nextRef} …` : '';\npushRouterInfoLogged("
+   "`, trying ${nextRef} \u2026`",
+   "const nextRef = nextAttemptableRef(i + 1);\nconst suffix = nextRef ? `, trying ${nextRef} \u2026` : '';\npushRouterInfoLogged("
   ],
   [
    "src/stream-orchestrator.ts",
@@ -1567,7 +1567,7 @@
    "",
    "survives the full suite; not ruled on yet. Mechanical cluster hint (by mutator, not a verdict): text (narration, pushError, a log line naming a decision, or a seam argument). Follow-up: docs/plans/2026-11-24-orchestrator-pin-round.md",
    "''",
-   "const nextRef = nextAttemptableRef(i + 1);\nconst suffix = nextRef ? `, trying ${nextRef} …` : '';\npushRouterInfoLogged("
+   "const nextRef = nextAttemptableRef(i + 1);\nconst suffix = nextRef ? `, trying ${nextRef} \u2026` : '';\npushRouterInfoLogged("
   ],
   [
    "src/stream-orchestrator.ts",
@@ -1608,8 +1608,8 @@
    "OPEN",
    "",
    "survives the full suite; not ruled on yet. Mechanical cluster hint (by mutator, not a verdict): text (narration, pushError, a log line naming a decision, or a seam argument). Follow-up: docs/plans/2026-11-24-orchestrator-pin-round.md",
-   "`${label} (context overflow → trying larger)`",
-   "const label2 = label\n? `${label} (context overflow → trying larger)`\n: `${groupName ?? ref} (context overflow → trying larger)`;"
+   "`${label} (context overflow \u2192 trying larger)`",
+   "const label2 = label\n? `${label} (context overflow \u2192 trying larger)`\n: `${groupName ?? ref} (context overflow \u2192 trying larger)`;"
   ],
   [
    "src/stream-orchestrator.ts",
@@ -1622,8 +1622,8 @@
    "OPEN",
    "",
    "survives the full suite; not ruled on yet. Mechanical cluster hint (by mutator, not a verdict): text (narration, pushError, a log line naming a decision, or a seam argument). Follow-up: docs/plans/2026-11-24-orchestrator-pin-round.md",
-   "`${groupName ?? ref} (context overflow → trying larger)`",
-   "? `${label} (context overflow → trying larger)`\n: `${groupName ?? ref} (context overflow → trying larger)`;\npushRouterInfoLogged("
+   "`${groupName ?? ref} (context overflow \u2192 trying larger)`",
+   "? `${label} (context overflow \u2192 trying larger)`\n: `${groupName ?? ref} (context overflow \u2192 trying larger)`;\npushRouterInfoLogged("
   ],
   [
    "src/stream-orchestrator.ts",
@@ -1637,7 +1637,7 @@
    "",
    "survives the full suite; not ruled on yet. Mechanical cluster hint (by mutator, not a verdict): condition / operator / arithmetic on the walk path. Follow-up: docs/plans/2026-11-24-orchestrator-pin-round.md",
    "groupName ?? ref",
-   "? `${label} (context overflow → trying larger)`\n: `${groupName ?? ref} (context overflow → trying larger)`;\npushRouterInfoLogged("
+   "? `${label} (context overflow \u2192 trying larger)`\n: `${groupName ?? ref} (context overflow \u2192 trying larger)`;\npushRouterInfoLogged("
   ],
   [
    "src/stream-orchestrator.ts",
@@ -1651,7 +1651,7 @@
    "",
    "survives the full suite; not ruled on yet. Mechanical cluster hint (by mutator, not a verdict): text (narration, pushError, a log line naming a decision, or a seam argument). Follow-up: docs/plans/2026-11-24-orchestrator-pin-round.md",
    "'context_overflow'",
-   "// AGENTS.md §7, mutation slice-2 triage mutant 741.)\nctx.recordStreamFailure(ref, 'context_overflow', undefined, result.detail);\npushStreamError("
+   "// AGENTS.md \u00a77, mutation slice-2 triage mutant 741.)\nctx.recordStreamFailure(ref, 'context_overflow', undefined, result.detail);\npushStreamError("
   ],
   [
    "src/stream-orchestrator.ts",
@@ -1734,8 +1734,8 @@
    "OPEN",
    "",
    "survives the full suite; not ruled on yet. Mechanical cluster hint (by mutator, not a verdict): text (narration, pushError, a log line naming a decision, or a seam argument). Follow-up: docs/plans/2026-11-24-orchestrator-pin-round.md",
-   "`, trying ${nextRef} …`",
-   "const nextRef = nextAttemptableRef(i + 1);\nconst suffix = nextRef ? `, trying ${nextRef} …` : '';\npushRouterInfoLogged("
+   "`, trying ${nextRef} \u2026`",
+   "const nextRef = nextAttemptableRef(i + 1);\nconst suffix = nextRef ? `, trying ${nextRef} \u2026` : '';\npushRouterInfoLogged("
   ],
   [
    "src/stream-orchestrator.ts",
@@ -1749,7 +1749,7 @@
    "",
    "survives the full suite; not ruled on yet. Mechanical cluster hint (by mutator, not a verdict): text (narration, pushError, a log line naming a decision, or a seam argument). Follow-up: docs/plans/2026-11-24-orchestrator-pin-round.md",
    "''",
-   "const nextRef = nextAttemptableRef(i + 1);\nconst suffix = nextRef ? `, trying ${nextRef} …` : '';\npushRouterInfoLogged("
+   "const nextRef = nextAttemptableRef(i + 1);\nconst suffix = nextRef ? `, trying ${nextRef} \u2026` : '';\npushRouterInfoLogged("
   ],
   [
    "src/stream-orchestrator.ts",
@@ -1763,7 +1763,7 @@
    "",
    "survives the full suite; not ruled on yet. Mechanical cluster hint (by mutator, not a verdict): text (narration, pushError, a log line naming a decision, or a seam argument). Follow-up: docs/plans/2026-11-24-orchestrator-pin-round.md",
    "'loop detected'",
-   "proxy,\n`> [router] ${ref} — stuck in a repetition loop (${result.detail ?? 'loop detected'})${suffix}\\n\\n`\n);"
+   "proxy,\n`> [router] ${ref} \u2014 stuck in a repetition loop (${result.detail ?? 'loop detected'})${suffix}\\n\\n`\n);"
   ],
   [
    "src/stream-orchestrator.ts",
@@ -1776,8 +1776,8 @@
    "OPEN",
    "",
    "survives the full suite; not ruled on yet. Mechanical cluster hint (by mutator, not a verdict): text (narration, pushError, a log line naming a decision, or a seam argument). Follow-up: docs/plans/2026-11-24-orchestrator-pin-round.md",
-   "'truncated_length (hit max output tokens — answer incomplete)'",
-   "if (result.reason === 'truncated_length') {\npushError(ref, 'truncated_length (hit max output tokens — answer incomplete)');\nctx.recordStreamFailure(ref, 'truncated_length');"
+   "'truncated_length (hit max output tokens \u2014 answer incomplete)'",
+   "if (result.reason === 'truncated_length') {\npushError(ref, 'truncated_length (hit max output tokens \u2014 answer incomplete)');\nctx.recordStreamFailure(ref, 'truncated_length');"
   ],
   [
    "src/stream-orchestrator.ts",
@@ -1791,7 +1791,7 @@
    "",
    "survives the full suite; not ruled on yet. Mechanical cluster hint (by mutator, not a verdict): text (narration, pushError, a log line naming a decision, or a seam argument). Follow-up: docs/plans/2026-11-24-orchestrator-pin-round.md",
    "'truncated_length'",
-   "pushError(ref, 'truncated_length (hit max output tokens — answer incomplete)');\nctx.recordStreamFailure(ref, 'truncated_length');\nconst nextRef = nextAttemptableRef(i + 1);"
+   "pushError(ref, 'truncated_length (hit max output tokens \u2014 answer incomplete)');\nctx.recordStreamFailure(ref, 'truncated_length');\nconst nextRef = nextAttemptableRef(i + 1);"
   ],
   [
    "src/stream-orchestrator.ts",
@@ -1804,8 +1804,8 @@
    "OPEN",
    "",
    "survives the full suite; not ruled on yet. Mechanical cluster hint (by mutator, not a verdict): text (narration, pushError, a log line naming a decision, or a seam argument). Follow-up: docs/plans/2026-11-24-orchestrator-pin-round.md",
-   "`, trying ${nextRef} …`",
-   "const nextRef = nextAttemptableRef(i + 1);\nconst suffix = nextRef ? `, trying ${nextRef} …` : '';\npushRouterInfoLogged("
+   "`, trying ${nextRef} \u2026`",
+   "const nextRef = nextAttemptableRef(i + 1);\nconst suffix = nextRef ? `, trying ${nextRef} \u2026` : '';\npushRouterInfoLogged("
   ],
   [
    "src/stream-orchestrator.ts",
@@ -1819,7 +1819,7 @@
    "",
    "survives the full suite; not ruled on yet. Mechanical cluster hint (by mutator, not a verdict): text (narration, pushError, a log line naming a decision, or a seam argument). Follow-up: docs/plans/2026-11-24-orchestrator-pin-round.md",
    "''",
-   "const nextRef = nextAttemptableRef(i + 1);\nconst suffix = nextRef ? `, trying ${nextRef} …` : '';\npushRouterInfoLogged("
+   "const nextRef = nextAttemptableRef(i + 1);\nconst suffix = nextRef ? `, trying ${nextRef} \u2026` : '';\npushRouterInfoLogged("
   ],
   [
    "src/stream-orchestrator.ts",
@@ -1875,7 +1875,7 @@
    "",
    "survives the full suite; not ruled on yet. Mechanical cluster hint (by mutator, not a verdict): text (narration, pushError, a log line naming a decision, or a seam argument). Follow-up: docs/plans/2026-11-24-orchestrator-pin-round.md",
    "''",
-   "const nextRef = nextAttemptableRef(i + 1);\nconst suffix = nextRef ? `, trying ${nextRef} …` : '';\nconst paidLabel ="
+   "const nextRef = nextAttemptableRef(i + 1);\nconst suffix = nextRef ? `, trying ${nextRef} \u2026` : '';\nconst paidLabel ="
   ],
   [
    "src/stream-orchestrator.ts",
@@ -2141,7 +2141,7 @@
    "",
    "survives the full suite; not ruled on yet. Mechanical cluster hint (by mutator, not a verdict): text (narration, pushError, a log line naming a decision, or a seam argument). Follow-up: docs/plans/2026-11-24-orchestrator-pin-round.md",
    "''",
-   "const nextRef = nextAttemptableRef(i + 1);\nconst suffix = nextRef ? `, trying ${nextRef} …` : '';\npushRouterInfoLogged(proxy, `> [router] ${ref} — ${reason}${suffix}\\n\\n`);"
+   "const nextRef = nextAttemptableRef(i + 1);\nconst suffix = nextRef ? `, trying ${nextRef} \u2026` : '';\npushRouterInfoLogged(proxy, `> [router] ${ref} \u2014 ${reason}${suffix}\\n\\n`);"
   ],
   [
    "src/stream-orchestrator.ts",
@@ -2155,7 +2155,7 @@
    "",
    "survives the full suite; not ruled on yet. Mechanical cluster hint (by mutator, not a verdict): text (narration, pushError, a log line naming a decision, or a seam argument). Follow-up: docs/plans/2026-11-24-orchestrator-pin-round.md",
    "''",
-   "const nextRef = nextAttemptableRef(i + 1);\nconst suffix = nextRef ? `, trying ${nextRef} …` : '';\npushRouterInfoLogged("
+   "const nextRef = nextAttemptableRef(i + 1);\nconst suffix = nextRef ? `, trying ${nextRef} \u2026` : '';\npushRouterInfoLogged("
   ],
   [
    "src/stream-orchestrator.ts",
@@ -2179,9 +2179,9 @@
    "true",
    "Survived",
    "survived",
-   "OPEN",
+   "EQUIVALENT",
    "",
-   "survives the full suite; not ruled on yet. Mechanical cluster hint (by mutator, not a verdict): condition / operator / arithmetic on the walk path. Follow-up: docs/plans/2026-11-24-orchestrator-pin-round.md",
+   "the cascade is reached only with a non-empty allErrors: every walk-loop continue pushes an error (silent-skip fix on main), a success returns, and an empty candidate list returns before the walk (recheck 2026-12-12; 2026-12-11 nightly id #3030)",
    "allErrors.length > 0",
    "// Fallback cascade\nconst allFailed = allErrors.length > 0;\nif (allFailed && groupName) {"
   ],
@@ -2193,9 +2193,9 @@
    "allErrors.length >= 0",
    "Survived",
    "survived",
-   "OPEN",
+   "EQUIVALENT",
    "",
-   "survives the full suite; not ruled on yet. Mechanical cluster hint (by mutator, not a verdict): condition / operator / arithmetic on the walk path. Follow-up: docs/plans/2026-11-24-orchestrator-pin-round.md",
+   "same as #3030: allErrors is never empty where the cascade runs (recheck 2026-12-12; 2026-12-11 nightly id #3032)",
    "allErrors.length > 0",
    "// Fallback cascade\nconst allFailed = allErrors.length > 0;\nif (allFailed && groupName) {"
   ],
@@ -2234,10 +2234,10 @@
    "OptionalChaining",
    "fb?.candidates.length",
    "Survived",
-   "survived",
-   "OPEN",
-   "",
-   "survives the full suite; not ruled on yet. Mechanical cluster hint (by mutator, not a verdict): condition / operator / arithmetic on the walk path. Follow-up: docs/plans/2026-11-24-orchestrator-pin-round.md",
+   "killed",
+   "REAL-KILLED",
+   "test/orchestrator-pin-round-b2.test.ts",
+   "pinned in test/orchestrator-pin-round-b2.test.ts (recheck 2026-12-12; 2026-12-11 nightly id #3045)",
    "fb?.candidates?.length",
    "const fb = ctx.resolve(fallbackGroup);\nif (fb?.candidates?.length) {\npushRouterInfoLogged("
   ],
@@ -2248,12 +2248,12 @@
    "LogicalOperator",
    "label && groupName",
    "Survived",
-   "survived",
-   "OPEN",
-   "",
-   "survives the full suite; not ruled on yet. Mechanical cluster hint (by mutator, not a verdict): condition / operator / arithmetic on the walk path. Follow-up: docs/plans/2026-11-24-orchestrator-pin-round.md",
+   "killed",
+   "REAL-KILLED",
+   "test/orchestrator-pin-round-b2.test.ts",
+   "pinned in test/orchestrator-pin-round-b2.test.ts (recheck 2026-12-12; 2026-12-11 nightly id #3051)",
    "label ?? groupName",
-   "options,\n`${label ?? groupName}→${fallbackGroup}`,\nfallbackGroup,"
+   "options,\n`${label ?? groupName}\u2192${fallbackGroup}`,\nfallbackGroup,"
   ],
   [
    "src/stream-orchestrator.ts",
@@ -2262,12 +2262,12 @@
    "StringLiteral",
    "``",
    "Survived",
-   "survived",
-   "OPEN",
-   "",
-   "survives the full suite; not ruled on yet. Mechanical cluster hint (by mutator, not a verdict): text (narration, pushError, a log line naming a decision, or a seam argument). Follow-up: docs/plans/2026-11-24-orchestrator-pin-round.md",
-   "`${label ?? groupName}→${fallbackGroup}`",
-   "options,\n`${label ?? groupName}→${fallbackGroup}`,\nfallbackGroup,"
+   "killed",
+   "REAL-KILLED",
+   "test/orchestrator-pin-round-b2.test.ts",
+   "pinned in test/orchestrator-pin-round-b2.test.ts (recheck 2026-12-12; 2026-12-11 nightly id #3050)",
+   "`${label ?? groupName}\u2192${fallbackGroup}`",
+   "options,\n`${label ?? groupName}\u2192${fallbackGroup}`,\nfallbackGroup,"
   ],
   [
    "src/stream-orchestrator.ts",
@@ -2277,9 +2277,9 @@
    "true",
    "Survived",
    "survived",
-   "OPEN",
+   "EQUIVALENT",
    "",
-   "survives the full suite; not ruled on yet. Mechanical cluster hint (by mutator, not a verdict): condition / operator / arithmetic on the walk path. Follow-up: docs/plans/2026-11-24-orchestrator-pin-round.md",
+   "the overflow condition reduces to skips === allErrors.length; with zero overflow skips that needs an empty allErrors, which never reaches the tail (recheck 2026-12-12; 2026-12-11 nightly id #3055)",
    "allFailed && contextOverflowSkips > 0",
    "// Context-overflow short-circuit\nif (allFailed && contextOverflowSkips > 0 && contextOverflowSkips === allErrors.length) {\npushStreamError("
   ],
@@ -2333,9 +2333,9 @@
    "true",
    "Survived",
    "survived",
-   "OPEN",
+   "EQUIVALENT",
    "",
-   "survives the full suite; not ruled on yet. Mechanical cluster hint (by mutator, not a verdict): condition / operator / arithmetic on the walk path. Follow-up: docs/plans/2026-11-24-orchestrator-pin-round.md",
+   "allFailed && candidates.length > 0 is always true where the breaker probe is computed (allErrors non-empty, empty candidate list returns earlier) (recheck 2026-12-12; 2026-12-11 nightly id #3069)",
    "allFailed && candidates.length > 0",
    "const allBehindBreaker =\nallFailed && candidates.length > 0 && candidates.every((r) => ctx.isBreakerOpen(r));\nif (allBehindBreaker) {"
   ],
@@ -2347,9 +2347,9 @@
    "true",
    "Survived",
    "survived",
-   "OPEN",
+   "EQUIVALENT",
    "",
-   "survives the full suite; not ruled on yet. Mechanical cluster hint (by mutator, not a verdict): condition / operator / arithmetic on the walk path. Follow-up: docs/plans/2026-11-24-orchestrator-pin-round.md",
+   "candidates.length > 0 is always true at the breaker probe (the empty candidate guard returns earlier) (recheck 2026-12-12; 2026-12-11 nightly id #3071)",
    "candidates.length > 0",
    "const allBehindBreaker =\nallFailed && candidates.length > 0 && candidates.every((r) => ctx.isBreakerOpen(r));\nif (allBehindBreaker) {"
   ],
@@ -2361,9 +2361,9 @@
    "candidates.length >= 0",
    "Survived",
    "survived",
-   "OPEN",
+   "EQUIVALENT",
    "",
-   "survives the full suite; not ruled on yet. Mechanical cluster hint (by mutator, not a verdict): condition / operator / arithmetic on the walk path. Follow-up: docs/plans/2026-11-24-orchestrator-pin-round.md",
+   "candidates.length >= 0 is always true at the breaker probe (recheck 2026-12-12; 2026-12-11 nightly id #3072)",
    "candidates.length > 0",
    "const allBehindBreaker =\nallFailed && candidates.length > 0 && candidates.every((r) => ctx.isBreakerOpen(r));\nif (allBehindBreaker) {"
   ],
@@ -2448,8 +2448,8 @@
    "OPEN",
    "",
    "survives the full suite; not ruled on yet. Mechanical cluster hint (by mutator, not a verdict): text (narration, pushError, a log line naming a decision, or a seam argument). Follow-up: docs/plans/2026-11-24-orchestrator-pin-round.md",
-   "`[router] Breaker dead-end — every remaining candidate sits behind an open breaker. Forced half-open probe of ${probeRef} (breaker expires in ${Math.ceil((soonestUntil - Date.now()) / 1000)}s).`",
-   "routerLog(\n`[router] Breaker dead-end — every remaining candidate sits behind an open breaker. Forced half-open probe of ${probeRef} (breaker expires in ${Math.ceil((soonestUntil - Date.now()) / 1000)}s).`\n);"
+   "`[router] Breaker dead-end \u2014 every remaining candidate sits behind an open breaker. Forced half-open probe of ${probeRef} (breaker expires in ${Math.ceil((soonestUntil - Date.now()) / 1000)}s).`",
+   "routerLog(\n`[router] Breaker dead-end \u2014 every remaining candidate sits behind an open breaker. Forced half-open probe of ${probeRef} (breaker expires in ${Math.ceil((soonestUntil - Date.now()) / 1000)}s).`\n);"
   ],
   [
    "src/stream-orchestrator.ts",
@@ -2463,7 +2463,7 @@
    "",
    "survives the full suite; not ruled on yet. Mechanical cluster hint (by mutator, not a verdict): condition / operator / arithmetic on the walk path. Follow-up: docs/plans/2026-11-24-orchestrator-pin-round.md",
    "(soonestUntil - Date.now()) / 1000",
-   "routerLog(\n`[router] Breaker dead-end — every remaining candidate sits behind an open breaker. Forced half-open probe of ${probeRef} (breaker expires in ${Math.ceil((soonestUntil - Date.now()) / 1000)}s).`\n);"
+   "routerLog(\n`[router] Breaker dead-end \u2014 every remaining candidate sits behind an open breaker. Forced half-open probe of ${probeRef} (breaker expires in ${Math.ceil((soonestUntil - Date.now()) / 1000)}s).`\n);"
   ],
   [
    "src/stream-orchestrator.ts",
@@ -2477,7 +2477,7 @@
    "",
    "survives the full suite; not ruled on yet. Mechanical cluster hint (by mutator, not a verdict): condition / operator / arithmetic on the walk path. Follow-up: docs/plans/2026-11-24-orchestrator-pin-round.md",
    "soonestUntil - Date.now()",
-   "routerLog(\n`[router] Breaker dead-end — every remaining candidate sits behind an open breaker. Forced half-open probe of ${probeRef} (breaker expires in ${Math.ceil((soonestUntil - Date.now()) / 1000)}s).`\n);"
+   "routerLog(\n`[router] Breaker dead-end \u2014 every remaining candidate sits behind an open breaker. Forced half-open probe of ${probeRef} (breaker expires in ${Math.ceil((soonestUntil - Date.now()) / 1000)}s).`\n);"
   ],
   [
    "src/stream-orchestrator.ts",
@@ -2616,7 +2616,7 @@
    "OPEN",
    "",
    "survives the full suite; not ruled on yet. Mechanical cluster hint (by mutator, not a verdict): call or block removed (recording seam, abandon, selection batch). Follow-up: docs/plans/2026-11-24-orchestrator-pin-round.md",
-   "{\n          pushRouterInfoLogged(\n            proxy,\n            `> [router] Waiting ${probeSecs}s for ${probeRef}'s cooldown, then probing…\\n\\n`\n          );\n          await sleepMs(probeSecs * 1000 + 2000);\n        }",
+   "{\n          pushRouterInfoLogged(\n            proxy,\n            `> [router] Waiting ${probeSecs}s for ${probeRef}'s cooldown, then probing\u2026\\n\\n`\n          );\n          await sleepMs(probeSecs * 1000 + 2000);\n        }",
    "const waitMaxMs = ctx.getRateLimitWaitMaxMs();\nif (ctx.isLimited(probeRef) && waitMaxMs > 0 && probeSecs * 1000 <= waitMaxMs) {\npushRouterInfoLogged("
   ],
   [
@@ -2658,8 +2658,8 @@
    "OPEN",
    "",
    "survives the full suite; not ruled on yet. Mechanical cluster hint (by mutator, not a verdict): text (narration, pushError, a log line naming a decision, or a seam argument). Follow-up: docs/plans/2026-11-24-orchestrator-pin-round.md",
-   "`> [router] Waiting ${probeSecs}s for ${probeRef}'s cooldown, then probing…\\n\\n`",
-   "proxy,\n`> [router] Waiting ${probeSecs}s for ${probeRef}'s cooldown, then probing…\\n\\n`\n);"
+   "`> [router] Waiting ${probeSecs}s for ${probeRef}'s cooldown, then probing\u2026\\n\\n`",
+   "proxy,\n`> [router] Waiting ${probeSecs}s for ${probeRef}'s cooldown, then probing\u2026\\n\\n`\n);"
   ],
   [
    "src/stream-orchestrator.ts",
@@ -3330,8 +3330,8 @@
    "OPEN",
    "",
    "survives the full suite; not ruled on yet. Mechanical cluster hint (by mutator, not a verdict): text (narration, pushError, a log line naming a decision, or a seam argument). Follow-up: docs/plans/2026-11-24-orchestrator-pin-round.md",
-   "`[router] Total cooldown collapse — all ${candidates.length} candidate(s) in cooldown. Waiting ${bestSecs}s for ${bestRef} (shortest cooldown), then retrying.`",
-   "routerLog(\n`[router] Total cooldown collapse — all ${candidates.length} candidate(s) in cooldown. Waiting ${bestSecs}s for ${bestRef} (shortest cooldown), then retrying.`\n);"
+   "`[router] Total cooldown collapse \u2014 all ${candidates.length} candidate(s) in cooldown. Waiting ${bestSecs}s for ${bestRef} (shortest cooldown), then retrying.`",
+   "routerLog(\n`[router] Total cooldown collapse \u2014 all ${candidates.length} candidate(s) in cooldown. Waiting ${bestSecs}s for ${bestRef} (shortest cooldown), then retrying.`\n);"
   ],
   [
    "src/stream-orchestrator.ts",
@@ -3344,8 +3344,8 @@
    "OPEN",
    "",
    "survives the full suite; not ruled on yet. Mechanical cluster hint (by mutator, not a verdict): text (narration, pushError, a log line naming a decision, or a seam argument). Follow-up: docs/plans/2026-11-24-orchestrator-pin-round.md",
-   "`[router] Total cooldown collapse — all ${candidates.length} candidate(s) in cooldown. Force-retrying ${bestRef} (${bestSecs}s remaining).`",
-   "routerLog(\n`[router] Total cooldown collapse — all ${candidates.length} candidate(s) in cooldown. Force-retrying ${bestRef} (${bestSecs}s remaining).`\n);"
+   "`[router] Total cooldown collapse \u2014 all ${candidates.length} candidate(s) in cooldown. Force-retrying ${bestRef} (${bestSecs}s remaining).`",
+   "routerLog(\n`[router] Total cooldown collapse \u2014 all ${candidates.length} candidate(s) in cooldown. Force-retrying ${bestRef} (${bestSecs}s remaining).`\n);"
   ],
   [
    "src/stream-orchestrator.ts",
@@ -3540,7 +3540,7 @@
    "OPEN",
    "",
    "survives the full suite; not ruled on yet. Mechanical cluster hint (by mutator, not a verdict): call or block removed (recording seam, abandon, selection batch). Follow-up: docs/plans/2026-11-24-orchestrator-pin-round.md",
-   "{\n              ctx.recordStreamFailure(bestRef, 'context_overflow', undefined, result.detail);\n              pushStreamError(\n                proxy,\n                `[router] ${bestRef} rejected the prompt as too large for its context window — triggering compaction.`,\n                result.detail\n                  ? `prompt is too long: ${result.detail}`\n                  : `prompt is too long: ${contextTokens} tokens exceeds the maximum context length`,\n                sourceModel\n              );\n              return;\n            }",
+   "{\n              ctx.recordStreamFailure(bestRef, 'context_overflow', undefined, result.detail);\n              pushStreamError(\n                proxy,\n                `[router] ${bestRef} rejected the prompt as too large for its context window \u2014 triggering compaction.`,\n                result.detail\n                  ? `prompt is too long: ${result.detail}`\n                  : `prompt is too long: ${contextTokens} tokens exceeds the maximum context length`,\n                sourceModel\n              );\n              return;\n            }",
    "pushError(bestRef, String(result.reason));\nif (result.reason === 'context_overflow') {\nctx.recordStreamFailure(bestRef, 'context_overflow', undefined, result.detail);"
   ],
   [
@@ -3582,8 +3582,8 @@
    "OPEN",
    "",
    "survives the full suite; not ruled on yet. Mechanical cluster hint (by mutator, not a verdict): text (narration, pushError, a log line naming a decision, or a seam argument). Follow-up: docs/plans/2026-11-24-orchestrator-pin-round.md",
-   "`[router] ${bestRef} rejected the prompt as too large for its context window — triggering compaction.`",
-   "proxy,\n`[router] ${bestRef} rejected the prompt as too large for its context window — triggering compaction.`,\nresult.detail"
+   "`[router] ${bestRef} rejected the prompt as too large for its context window \u2014 triggering compaction.`",
+   "proxy,\n`[router] ${bestRef} rejected the prompt as too large for its context window \u2014 triggering compaction.`,\nresult.detail"
   ],
   [
    "src/stream-orchestrator.ts",
@@ -3732,10 +3732,10 @@
    "StringLiteral",
    "\"Stryker was here!\"",
    "Survived",
-   "survived",
-   "OPEN",
-   "",
-   "survives the full suite; not ruled on yet. Mechanical cluster hint (by mutator, not a verdict): text (narration, pushError, a log line naming a decision, or a seam argument). Follow-up: docs/plans/2026-11-24-orchestrator-pin-round.md",
+   "killed",
+   "REAL-KILLED",
+   "test/orchestrator-probe-collapse-pins.test.ts",
+   "pinned in test/orchestrator-probe-collapse-pins.test.ts (recheck 2026-12-12; 2026-12-11 nightly id #3299)",
    "''",
    ": reasonTxt === 'provider_error'\n? `provider error${result.detail ? `: ${result.detail}` : ''} (likely rate limit)`\n: emptyResponseLabel(bestRef);"
   ],
@@ -3873,11 +3873,11 @@
    "true",
    "Survived",
    "survived",
-   "OPEN",
+   "EQUIVALENT",
    "",
-   "survives the full suite; not ruled on yet. Mechanical cluster hint (by mutator, not a verdict): condition / operator / arithmetic on the walk path. Follow-up: docs/plans/2026-11-24-orchestrator-pin-round.md",
+   "the aggregate tail always runs with a non-empty allErrors (see #3030), so the guard is always true (recheck 2026-12-12; 2026-12-11 nightly id #3315)",
    "allErrors.length > 0",
-   "// All candidates exhausted\nif (allErrors.length > 0) {\nconst failureLines = allErrors.map(({ ref, message }) => `  • ${ref}: ${message}`).join('\\n');"
+   "// All candidates exhausted\nif (allErrors.length > 0) {\nconst failureLines = allErrors.map(({ ref, message }) => `  \u2022 ${ref}: ${message}`).join('\\n');"
   ],
   [
    "src/stream-orchestrator.ts",
@@ -3887,11 +3887,11 @@
    "allErrors.length >= 0",
    "Survived",
    "survived",
-   "OPEN",
+   "EQUIVALENT",
    "",
-   "survives the full suite; not ruled on yet. Mechanical cluster hint (by mutator, not a verdict): condition / operator / arithmetic on the walk path. Follow-up: docs/plans/2026-11-24-orchestrator-pin-round.md",
+   "same as #3315: allErrors.length >= 0 is always true at the tail (recheck 2026-12-12; 2026-12-11 nightly id #3317)",
    "allErrors.length > 0",
-   "// All candidates exhausted\nif (allErrors.length > 0) {\nconst failureLines = allErrors.map(({ ref, message }) => `  • ${ref}: ${message}`).join('\\n');"
+   "// All candidates exhausted\nif (allErrors.length > 0) {\nconst failureLines = allErrors.map(({ ref, message }) => `  \u2022 ${ref}: ${message}`).join('\\n');"
   ],
   [
    "src/stream-orchestrator.ts",
@@ -3900,12 +3900,12 @@
    "StringLiteral",
    "\"\"",
    "Survived",
-   "survived",
-   "OPEN",
-   "",
-   "survives the full suite; not ruled on yet. Mechanical cluster hint (by mutator, not a verdict): text (narration, pushError, a log line naming a decision, or a seam argument). Follow-up: docs/plans/2026-11-24-orchestrator-pin-round.md",
+   "killed",
+   "REAL-KILLED",
+   "test/orchestrator-pin-round-b2.test.ts",
+   "pinned in test/orchestrator-pin-round-b2.test.ts (recheck 2026-12-12; 2026-12-11 nightly id #3322)",
    "'\\n'",
-   "if (allErrors.length > 0) {\nconst failureLines = allErrors.map(({ ref, message }) => `  • ${ref}: ${message}`).join('\\n');\nconst overflowLine = allErrors.some("
+   "if (allErrors.length > 0) {\nconst failureLines = allErrors.map(({ ref, message }) => `  \u2022 ${ref}: ${message}`).join('\\n');\nconst overflowLine = allErrors.some("
   ],
   [
    "src/stream-orchestrator.ts",
@@ -3914,12 +3914,12 @@
    "MethodExpression",
    "allErrors.every(({\n  message\n}) => isOverflowErrorText(message) || isOverflowDeltaText(message))",
    "Survived",
-   "survived",
-   "OPEN",
-   "",
-   "survives the full suite; not ruled on yet. Mechanical cluster hint (by mutator, not a verdict): condition / operator / arithmetic on the walk path. Follow-up: docs/plans/2026-11-24-orchestrator-pin-round.md",
+   "killed",
+   "REAL-KILLED",
+   "test/orchestrator-pin-round-b2.test.ts",
+   "pinned in test/orchestrator-pin-round-b2.test.ts (recheck 2026-12-12; 2026-12-11 nightly id #3323)",
    "allErrors.some(\n        ({ message }) => isOverflowErrorText(message) || isOverflowDeltaText(message)\n      )",
-   "const failureLines = allErrors.map(({ ref, message }) => `  • ${ref}: ${message}`).join('\\n');\nconst overflowLine = allErrors.some(\n({ message }) => isOverflowErrorText(message) || isOverflowDeltaText(message)"
+   "const failureLines = allErrors.map(({ ref, message }) => `  \u2022 ${ref}: ${message}`).join('\\n');\nconst overflowLine = allErrors.some(\n({ message }) => isOverflowErrorText(message) || isOverflowDeltaText(message)"
   ],
   [
    "src/stream-orchestrator.ts",
@@ -3928,10 +3928,10 @@
    "ArrowFunction",
    "() => undefined",
    "Survived",
-   "survived",
-   "OPEN",
-   "",
-   "survives the full suite; not ruled on yet. Mechanical cluster hint (by mutator, not a verdict): call or block removed (recording seam, abandon, selection batch). Follow-up: docs/plans/2026-11-24-orchestrator-pin-round.md",
+   "killed",
+   "REAL-KILLED",
+   "test/orchestrator-pin-round-b2.test.ts",
+   "pinned in test/orchestrator-pin-round-b2.test.ts (recheck 2026-12-12; 2026-12-11 nightly id #3324)",
    "({ message }) => isOverflowErrorText(message) || isOverflowDeltaText(message)",
    "const overflowLine = allErrors.some(\n({ message }) => isOverflowErrorText(message) || isOverflowDeltaText(message)\n)"
   ],
@@ -3942,10 +3942,10 @@
    "ConditionalExpression",
    "true",
    "Survived",
-   "survived",
-   "OPEN",
-   "",
-   "survives the full suite; not ruled on yet. Mechanical cluster hint (by mutator, not a verdict): condition / operator / arithmetic on the walk path. Follow-up: docs/plans/2026-11-24-orchestrator-pin-round.md",
+   "killed",
+   "REAL-KILLED",
+   "test/orchestrator-pin-round-b2.test.ts",
+   "pinned in test/orchestrator-pin-round-b2.test.ts (recheck 2026-12-12; 2026-12-11 nightly id #3325)",
    "isOverflowErrorText(message) || isOverflowDeltaText(message)",
    "const overflowLine = allErrors.some(\n({ message }) => isOverflowErrorText(message) || isOverflowDeltaText(message)\n)"
   ],
@@ -3956,10 +3956,10 @@
    "ConditionalExpression",
    "false",
    "Survived",
-   "survived",
-   "OPEN",
-   "",
-   "survives the full suite; not ruled on yet. Mechanical cluster hint (by mutator, not a verdict): condition / operator / arithmetic on the walk path. Follow-up: docs/plans/2026-11-24-orchestrator-pin-round.md",
+   "killed",
+   "REAL-KILLED",
+   "test/orchestrator-pin-round-b2.test.ts",
+   "pinned in test/orchestrator-pin-round-b2.test.ts (recheck 2026-12-12; 2026-12-11 nightly id #3326)",
    "isOverflowErrorText(message) || isOverflowDeltaText(message)",
    "const overflowLine = allErrors.some(\n({ message }) => isOverflowErrorText(message) || isOverflowDeltaText(message)\n)"
   ],
@@ -3970,10 +3970,10 @@
    "LogicalOperator",
    "isOverflowErrorText(message) && isOverflowDeltaText(message)",
    "Survived",
-   "survived",
-   "OPEN",
-   "",
-   "survives the full suite; not ruled on yet. Mechanical cluster hint (by mutator, not a verdict): condition / operator / arithmetic on the walk path. Follow-up: docs/plans/2026-11-24-orchestrator-pin-round.md",
+   "killed",
+   "REAL-KILLED",
+   "test/orchestrator-pin-round-b2.test.ts",
+   "pinned in test/orchestrator-pin-round-b2.test.ts (recheck 2026-12-12; 2026-12-11 nightly id #3327)",
    "isOverflowErrorText(message) || isOverflowDeltaText(message)",
    "const overflowLine = allErrors.some(\n({ message }) => isOverflowErrorText(message) || isOverflowDeltaText(message)\n)"
   ],
@@ -3984,12 +3984,12 @@
    "StringLiteral",
    "\"\"",
    "Survived",
-   "survived",
-   "OPEN",
-   "",
-   "survives the full suite; not ruled on yet. Mechanical cluster hint (by mutator, not a verdict): text (narration, pushError, a log line naming a decision, or a seam argument). Follow-up: docs/plans/2026-11-24-orchestrator-pin-round.md",
-   "'\\n(Detected overflow in stream — Pi should compact and retry.)'",
-   ")\n? '\\n(Detected overflow in stream — Pi should compact and retry.)'\n: '';"
+   "killed",
+   "REAL-KILLED",
+   "test/orchestrator-pin-round-b2.test.ts",
+   "pinned in test/orchestrator-pin-round-b2.test.ts (recheck 2026-12-12; 2026-12-11 nightly id #3328)",
+   "'\\n(Detected overflow in stream \u2014 Pi should compact and retry.)'",
+   ")\n? '\\n(Detected overflow in stream \u2014 Pi should compact and retry.)'\n: '';"
   ],
   [
    "src/stream-orchestrator.ts",
@@ -4003,7 +4003,7 @@
    "",
    "survives the full suite; not ruled on yet. Mechanical cluster hint (by mutator, not a verdict): text (narration, pushError, a log line naming a decision, or a seam argument). Follow-up: docs/plans/2026-11-24-orchestrator-pin-round.md",
    "''",
-   "? '\\n(Detected overflow in stream — Pi should compact and retry.)'\n: '';\nconst errorMsg = `[router] All ${allErrors.length} candidate(s) failed:\\n${failureLines}${overflowLine}`;"
+   "? '\\n(Detected overflow in stream \u2014 Pi should compact and retry.)'\n: '';\nconst errorMsg = `[router] All ${allErrors.length} candidate(s) failed:\\n${failureLines}${overflowLine}`;"
   ],
   [
    "src/stream-orchestrator.ts",
@@ -4068,10 +4068,10 @@
    "MethodExpression",
    "context.messages",
    "Survived",
-   "survived",
-   "OPEN",
-   "",
-   "survives the full suite; not ruled on yet. Mechanical cluster hint (by mutator, not a verdict): condition / operator / arithmetic on the walk path. Follow-up: docs/plans/2026-11-24-orchestrator-pin-round.md",
+   "killed",
+   "REAL-KILLED",
+   "test/orchestrator-pin-round-b2.test.ts",
+   "pinned in test/orchestrator-pin-round-b2.test.ts (recheck 2026-12-12; 2026-12-11 nightly id #3340)",
    "context.messages.filter((m) => m.role === 'user')",
    "try {\nconst userMsgs = context.messages.filter((m) => m.role === 'user');\n// The last user message is the current prompt (by position); the"
   ],
@@ -4082,10 +4082,10 @@
    "ConditionalExpression",
    "true",
    "Survived",
-   "survived",
-   "OPEN",
-   "",
-   "survives the full suite; not ruled on yet. Mechanical cluster hint (by mutator, not a verdict): condition / operator / arithmetic on the walk path. Follow-up: docs/plans/2026-11-24-orchestrator-pin-round.md",
+   "killed",
+   "REAL-KILLED",
+   "test/orchestrator-pin-round-b2.test.ts",
+   "pinned in test/orchestrator-pin-round-b2.test.ts (recheck 2026-12-12; 2026-12-11 nightly id #3342)",
    "m.role === 'user'",
    "try {\nconst userMsgs = context.messages.filter((m) => m.role === 'user');\n// The last user message is the current prompt (by position); the"
   ],
@@ -4110,10 +4110,10 @@
    "MethodExpression",
    "stripRouterNarration(messageText(prev.content))",
    "Survived",
-   "survived",
-   "OPEN",
-   "",
-   "survives the full suite; not ruled on yet. Mechanical cluster hint (by mutator, not a verdict): condition / operator / arithmetic on the walk path. Follow-up: docs/plans/2026-11-24-orchestrator-pin-round.md",
+   "killed",
+   "REAL-KILLED",
+   "test/orchestrator-pin-round-b2.test.ts",
+   "pinned in test/orchestrator-pin-round-b2.test.ts (recheck 2026-12-12; 2026-12-11 nightly id #3352)",
    "stripRouterNarration(messageText(prev.content)).slice(0, 150)",
    "if (!prev) return undefined;\nreturn stripRouterNarration(messageText(prev.content)).slice(0, 150);\n} catch {"
   ]

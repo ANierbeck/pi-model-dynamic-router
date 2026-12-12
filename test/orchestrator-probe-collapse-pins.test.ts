@@ -274,4 +274,13 @@ describe('total cooldown collapse retry', () => {
     const { text } = await world.run(candidates);
     expect(text).toContain('provider error: HTTP 503 upstream (likely rate limit)');
   });
+
+  it('a hard-limited provider error without a detail is narrated without a dangling colon', async () => {
+    const { world, candidates } = collapseWorld({
+      result: { ok: false, reason: 'provider_error' },
+      ctxOverrides: { recordStreamFailure: vi.fn(() => ({ hardLimited: true })) },
+    });
+    const { text } = await world.run(candidates);
+    expect(text).toContain('wp/x-1 — provider error (likely rate limit)');
+  });
 });

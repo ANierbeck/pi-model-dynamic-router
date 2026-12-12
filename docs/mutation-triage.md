@@ -2001,3 +2001,15 @@ The same rechecks killed three rows of the 210 OPEN set (`docs/plans/2026-11-24-
 
 Each ledger row of this round names its 2026-12-11 nightly id in the `why` column, because the ledger ids are those of the 2026-11-24 run.
 
+
+## Outcome of the orchestrator pin round, batches 1–2 (2026-12-12)
+
+Plan: `docs/plans/2026-11-24-orchestrator-pin-round.md`. 38 rows moved from OPEN in `docs/mutation-data/nightly-orch-n12.json`: 30 REAL-KILLED, 8 EQUIVALENT. Each verdict was checked by a `scripts/mutation-recheck.ts --tests` run (red on the mutant, green on the clean tree) or by a span argument written in the ledger `why` column.
+
+- **Batch 1 (helpers, class helpers, `driveStream`; 16 rows)**: 16 REAL-KILLED. 14 by the new `test/orchestrator-pin-round-b1.test.ts` (incl. #1981, which first survived and was killed by the listener-removal test), 2 by the existing `test/tool-follow-up-group.test.ts` (#2122, #2613).
+- **Batch 2 (cascade, final error; 22 rows)**: 14 REAL-KILLED (13 by `test/orchestrator-pin-round-b2.test.ts`, #3299 by `test/orchestrator-probe-collapse-pins.test.ts`); 8 EQUIVALENT (#3030, #3032, #3315, #3317: `allErrors.length` guards that are always true at the tail; #3055, #3069, #3071, #3072: a term the condition reduces to, always true or irrelevant at that point).
+
+Notes:
+
+- The ledger lines of the cascade and tail rows sit 23 lines behind the nightly report (the source grew since 11-24). Rows were matched by mutator, replacement and original text, with the `context` column as tie-break.
+- The EQUIVALENT rulings rely on the silent-skip fix on `main` (`ba3dace`): every walk-loop `continue` now pushes an error, so the tail never runs with an empty `allErrors`.
