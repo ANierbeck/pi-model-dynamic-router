@@ -279,3 +279,25 @@ describe('a silent skip (tryStream null, no skipReason) records without "undefin
     );
   });
 });
+
+// Review of PR #238 (Important): a walk whose ONLY failures are silent skips
+// pushed nothing to the error aggregation, so the tail's
+// `if (allErrors.length > 0)` never fired — the proxy got no terminal event
+// (the same hang as pre-release finding t2) and the fallback cascade was
+// skipped. Reachable when tryStream returns null without a skipReason (a
+// concurrent walk on the same ref clears the shared map on entry).
+describe('a walk of nothing but silent skips', () => {
+  it('still ends the stream with an error naming the skipped ref', async () => {
+    const world = walkStubWorld({
+      ctxOverrides: {
+        skipReasons: new Map<string, string>(),
+        tryStream: vi.fn(async () => null),
+      },
+    });
+    const { events } = await world.run(['prov/a']);
+    expect(events.filter((e: any) => e.type === 'error')).toHaveLength(1);
+    const err = errorText(events);
+    expect(err).toContain('• prov/a: skipped by tryStream (no reason recorded)');
+    expect(err).not.toContain('undefined');
+  });
+});

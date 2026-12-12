@@ -28,7 +28,7 @@ const CONFIG = {
   gdpval_builtin: { 'paid-model': 1000 },
 };
 
-const corrections = (): any[] => {
+const decisionRecords = (stage: string): any[] => {
   const file = path.join(os.homedir(), '.pi', 'logs', 'classifier-decisions.jsonl');
   if (!fs.existsSync(file)) return [];
   return fs
@@ -36,7 +36,7 @@ const corrections = (): any[] => {
     .split('\n')
     .filter(Boolean)
     .map((l) => JSON.parse(l))
-    .filter((r) => r.stage === 'route-correction');
+    .filter((r) => r.stage === stage);
 };
 
 async function bootAndRun(
@@ -44,9 +44,13 @@ async function bootAndRun(
     turn: (group: string, prompt: string) => Promise<void>;
     /** The correction records written since this boot (the file's home is per test FILE). */
     newCorrections: () => any[];
+    /** The records of one stage written since this boot. */
+    newRecords: (stage: string) => any[];
   }) => Promise<void>,
   /** A served group the branch carries from an earlier process. */
-  storedGroup?: string
+  storedGroup?: string,
+  /** Replaces the default config (e.g. to switch the decision log off). */
+  config: Record<string, unknown> = CONFIG
 ): Promise<void> {
   await withRouterEnv(
     async (defaultExport, tmpDir) => {
@@ -81,10 +85,14 @@ async function bootAndRun(
           // drain
         }
       };
-      const before = corrections().length;
-      await fn({ turn, newCorrections: () => corrections().slice(before) });
+      const before = new Map(
+        ['route-correction', 'outcome'].map((stage) => [stage, decisionRecords(stage).length])
+      );
+      const newRecords = (stage: string): any[] =>
+        decisionRecords(stage).slice(before.get(stage) ?? 0);
+      await fn({ turn, newCorrections: () => newRecords('route-correction'), newRecords });
     },
-    { config: CONFIG, disableNetwork: true }
+    { config, disableNetwork: true }
   );
 }
 
@@ -109,5 +117,50 @@ describe('route-correction records name the corrected (previous) turn', () => {
       await turn('dynamic', 'HINT use group planning and do it');
       expect(newCorrections()).toHaveLength(0);
     }, 'standard');
+  }, 30_000);
+});
+
+describe('hint decision records (batch C of the orchestrator false-kill plan)', () => {
+  it('a group HINT record names the previously served model, not a placeholder', async () => {
+    await bootAndRun(async ({ turn, newCorrections }) => {
+      await turn('standard', 'do the thing');
+      await turn('dynamic', 'HINT use group planning and redo it');
+      const [rec] = newCorrections();
+      expect(rec.from.ref).toMatch(/paid-model$/);
+      expect(rec.to.ref).toBeNull();
+    });
+  }, 30_000);
+
+  it('a model HINT writes one outcome record for the pinned ref and no route correction', async () => {
+    await bootAndRun(async ({ turn, newCorrections, newRecords }) => {
+      await turn('standard', 'do the thing');
+      await turn('dynamic', 'MHINT: paid-model do it again');
+      expect(newCorrections()).toHaveLength(0);
+      const outcomes = newRecords('outcome');
+      expect(outcomes).toHaveLength(1);
+      expect(outcomes[0]).toMatchObject({
+        stage: 'outcome',
+        ref: 'paid-model',
+        via: 'mhint',
+        outcome: 'ok',
+        ms: 0,
+      });
+      expect(outcomes[0].turn).toMatch(/#2$/);
+    });
+  }, 30_000);
+
+  it('with the decision log off, neither a group HINT nor a model HINT writes a record', async () => {
+    const off = { ...CONFIG, classifier: { log: { enabled: false } } };
+    await bootAndRun(
+      async ({ turn, newCorrections, newRecords }) => {
+        await turn('standard', 'do the thing');
+        await turn('dynamic', 'HINT use group planning and redo it');
+        await turn('dynamic', 'MHINT: paid-model once more');
+        expect(newCorrections()).toHaveLength(0);
+        expect(newRecords('outcome')).toHaveLength(0);
+      },
+      undefined,
+      off
+    );
   }, 30_000);
 });

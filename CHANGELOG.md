@@ -8,6 +8,11 @@
   candidate of a group was on cooldown, blocked or unconfigured at selection
   time, the stream ended without any event and Pi waited forever. It now ends
   with an error that names the group and says why nothing ran.
+- **A turn whose models were all skipped without a recorded reason no longer
+  hangs.** A skip without a reason (possible when two walks try the same model
+  at once) was not counted as a failure, so the stream again ended without any
+  event and the fallback groups were never tried. It now counts and is listed
+  as "skipped by tryStream (no reason recorded)".
 - **Prompts with `$&`, `$$`, `` $` `` or `$'` reach the classifier unchanged.**
   The classification prompt was assembled with string replacement, so these
   tokens in the user's text expanded into template fragments.
