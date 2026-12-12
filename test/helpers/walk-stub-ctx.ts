@@ -38,7 +38,11 @@ export interface WalkStubConfig {
 export interface WalkWorld {
   ctx: any;
   attempts: WalkAttempt[];
-  run: (candidates: string[], options?: unknown) => Promise<{ text: string; events: unknown[] }>;
+  run: (
+    candidates: string[],
+    options?: unknown,
+    drive?: { label?: string; groupName?: string }
+  ) => Promise<{ text: string; events: unknown[] }>;
 }
 
 export function walkStubWorld(config: WalkStubConfig = {}): WalkWorld {
@@ -105,7 +109,15 @@ export function walkStubWorld(config: WalkStubConfig = {}): WalkWorld {
     ...(config.ctxOverrides ?? {}),
   };
   const orch = new StreamOrchestrator(ctx);
-  const run = async (candidates: string[], options?: unknown) => {
+  const run = async (
+    candidates: string[],
+    options?: unknown,
+    // driveStream's label/groupName args. Omitted → the historical stub
+    // defaults (label undefined, groupName 'standard'); provided → used
+    // verbatim, so tests can reach the label / no-group narration paths
+    // (empty-candidate error text, walk-empty-candidates.test.ts).
+    drive?: { label?: string; groupName?: string }
+  ) => {
     const proxy = createAssistantMessageEventStream();
     const events: any[] = [];
     const done = (async () => {
@@ -116,8 +128,8 @@ export function walkStubWorld(config: WalkStubConfig = {}): WalkWorld {
       candidates,
       { messages: [] } as any,
       (options ?? undefined) as any,
-      undefined,
-      'standard'
+      drive?.label,
+      drive ? drive.groupName : 'standard'
     );
     // driveStream returned, but the proxy needs its terminal event drained;
     // the success/aggregate paths pushed one already.

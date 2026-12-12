@@ -1918,3 +1918,57 @@ Correction to the working notes of this round: a first draft called the `length 
 The 210 OPEN rows continue in `docs/plans/2026-11-24-orchestrator-pin-round.md`.
 
 routing.ts in the same report: one survivor that the earlier ledgers did not cover, nightly id 1197, L490 `provider === VIRTUAL_PROVIDER` → `true`. The fresh run of 2026-11-22 counted it killed (id 374), but by an unrelated timing test. The full-suite recheck lets it survive. A pin in `test/no-coverage-sweep.test.ts` closes the gap ("a real model whose id is `dynamic` …"). Kill evidence: `mutation-recheck.ts --tests` shows it red on the mutant and green on the clean tree. Ledger row added to `nightly-routing-n12.json` (REAL-KILLED). After this round the carry-over gives routing.ts 0 triage.
+
+---
+
+## Recheck of the 88 carry-over rows (2026-12-12) — the release-rehearsal kills are not kills
+
+Input: the 88 rows the 2026-11-24..12-11 carry-over marked SUITE-KILLED / recheck (65 orchestrator, 9 metrics, 14 routing; nightly 2026-12-11, main @ `5b9f4d0`). Recheck on a clean `f0f04f6` tree with the full suite: 88 of 88 `killed`.
+
+That result was wrong for 72 of the 88. The full-suite killer of these 72 is `test/release-rehearsal.test.ts`, and that test does not check behaviour. It runs `npm pack`, whose `prepack` builds and type-checks the tree. A mutant that breaks the type narrowing (for example `src/metrics.ts:463` `if (true)`) fails `tsc` with TS2322, and the packing test goes red. That counts as killed, but no behavioural assertion catches the mutant.
+
+Re-run of the same 72 mutants with `release-rehearsal.test.ts` excluded (`/tmp/recheck72-results.json`, 307 remaining files):
+
+| Result | Count |
+|---|---|
+| killed by a behavioural test | 3 (`laya-chain` 1, `expensive-model-read-block` 2, both in the recheck JSON) |
+| survived (no test kills them) | 68 |
+| unconfirmed | 1 |
+
+The 68 survivors by file: `stream-orchestrator.ts` 56, `routing.ts` 6, `metrics.ts` 6. These are **undetected**, not SUITE-KILLED. Their carry-over verdicts in `nightly-n12.json`, `nightly-orch-n12.json` and `nightly-routing-n12.json` (category SUITE-KILLED, killer `release-rehearsal`) are false and are not patched in this round. They stay open until each one gets a behavioural pin or an EQUIVALENT verdict with a reason.
+
+The other 16 of the 88 are killed by a behavioural test (`release-rehearsal` is not their killer), so those verdicts hold.
+
+Tooling defect, fixed on branch `test/mutation-recheck-2026-12-12` (commit `114ebd2`, then the copy-policy follow-up): `scripts/mutation-recheck.ts` counted any failing test file as a kill, so a build failure of a type-breaking mutant became a kill. Now each mutant is type-checked first. A mutant that does not type-check runs without the build-running tests (`BUILD_RUNNING_TESTS`), and a mutant that type-checks keeps every test, so a real packaging regression still counts. The tool's own test file never runs in a mutant copy (`TOOL_SELF_TESTS`).
+
+The 4 NEW literals of the empty-candidate narration (`src/stream-orchestrator.ts:1169, 1171, 1172, 1174`) are pinned in `test/walk-empty-candidates.test.ts`. The mutants are killed by that file (killer named, `scripts/mutation-recheck.ts --tests`). The helper `test/helpers/walk-stub-ctx.ts` gained an optional `drive` argument, which is backward compatible. The four ledger rows are not yet changed from NEW; that happens in the ledger round, after the owner has decided on the 68 survivors above.
+
+---
+
+## Outcome of the 68 survivors (2026-12-12, branch test/mutation-recheck-2026-12-12)
+
+The 68 are the survivors of the recheck above, after the build-kill fix (`fix: mutation recheck no longer counts build failures as kills`). Verdicts with the reason, per file:
+
+Ids are written `#id`, source lines `L<line>`.
+
+**src/metrics.ts (6) — 5 EQUIVALENT, 1 KILLED:**
+- #520 `!modelRegistry` → `false` in `registryCost` (L1020): EQUIVALENT. The guard is redundant, because `registryPriceStrict` returns null without a registry.
+- #522 `catch` body → `{}` in `registryCost` (L1023): EQUIVALENT. The function returns `undefined` instead of `null`, and its only caller (`resolveCostPerM`) tests `if (regCost)` for truthiness.
+- #526 `!modelRegistry` → `false` in `registryPriceStrict` (L1037): EQUIVALENT. `findRegistryModel` returns `undefined` without a registry, so the result is still `null`.
+- #589 `[]` → `["Stryker was here"]` in the discovered-model lookup (L1108): EQUIVALENT. A string element never matches a real ref.
+- #469 `catch` body → `{}` in the free-definition gate (L905): EQUIVALENT. The `registryPrice` binding stays `undefined`, so `undefined === null` is false, the same as the `return false` it replaces.
+- #239 `typeof registryCw === 'number'` → `true` in `lookupContextWindow` (L463): **KILLED** by `test/routing-recheck-pins.test.ts` (a registry that answers with a non-number window must fall through to the scan cache). First ruled EQUIVALENT because the field is typed `number`; the review of PR #237 pointed out that the same kind of typed-input guard was pinned in N12 (id 388), and the mutant is observable with a wrong-typed value.
+
+**src/routing.ts (6):**
+- #1047 `v !== null` → `true` in the `min_gdpval_pct` gate (L347): **KILLED** by `test/routing-recheck-pins.test.ts` (an unscored ref in a pool whose maximum is 0 has threshold 0 and must be dropped).
+- #1232, #1234 (L539, `getTurnDriverRef`) and #1249, #1251 (L560, `getCurModel`): **KILLED** by the same file. The `typeof turnStartMs === 'number'` clauses and their compound with `turnStartMs > 0` ignore a non-number turn start, with the input of the N12 pin for #388. First ruled EQUIVALENT, then pinned after review. A first note that read #1234/#1251 as the `turnStartMs > 0` clause was wrong: they are the `typeof` clause.
+- #1250 `&&` → `||` on the turn check (L560): **KILLED** by the same file (current-turn `getCurModel`). The earlier full-suite kill of this mutant is not trusted: it does not type-check (TS18048 on `turnStartMs > 0`), so it may have been a release-rehearsal build kill.
+- #1304 `runtime?.hasConfiguredAuth?.(provId)` → `runtime?.hasConfiguredAuth(provId)` (L664): EQUIVALENT. The loop is only reached when `canAnswerAuth` is true, which means `hasConfiguredAuth` is a function.
+
+**src/stream-orchestrator.ts (56) — OPEN, not pinned in this round.** They sit in the probe and failover paths (`probeAttempt`, `collapseAttempt`, `st.until`, `result.reason`, `observeFailure`) and the warn/fallback branches of `walkCandidates` and `pinnedTurn`. Each needs a stream-level test with a driven orchestrator, not a unit call. They get their own PR (owner decision 2026-12-12), alongside `docs/plans/2026-11-24-orchestrator-pin-round.md` (210 OPEN). `extractContextWindowFromError` is private, and `test/overflow-try-larger.test.ts` tests its own copy, which cannot kill a mutant in `src/`.
+
+Corrections made during this round and its review:
+- The routing L539/L560 survivors were first read as "whole condition → `true`". They are sub-expressions of the guard.
+- A first pin for #1234 claimed a kill and did not kill. It was removed, not kept as a false pin.
+- Review of PR #237: #1232/#1234/#1249/#1251 and #239 were first ruled EQUIVALENT by type; with a wrong-typed input they are observable and are now pinned.
+- The build-runner scan is a heuristic. It covers `test/**/*.test.ts` with string and argv-array spawn forms, a `tsc` call and a rehearsal import. A build reached only through a helper module outside `*.test.ts` is not seen.
