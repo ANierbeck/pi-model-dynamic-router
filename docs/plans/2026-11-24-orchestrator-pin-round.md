@@ -1,6 +1,6 @@
 # Orchestrator pin round: the 210 OPEN mutants of N12
 
-**Status:** proposed — 2026-11-24; 3 of the 210 (#2002, #2774, #2777 of the 2026-12-11 nightly) were killed on 2026-12-12 by `2026-12-12-orchestrator-false-kills.md`, 207 open. Follows from
+**Status:** in progress — 2026-11-24; batches 1–2 done 2026-12-12 (38 rows: 30 killed, 8 equivalent); 3 of the 210 (#2002, #2774, #2777 of the 2026-12-11 nightly) were killed on 2026-12-12 by `2026-12-12-orchestrator-false-kills.md`, 169 open. Follows from
 `2026-11-24-orchestrator-mutation-ledger.md` (its step 4: many real gaps
 get their own plan).
 
@@ -56,8 +56,8 @@ calls, a stream that honours abort signals, and a breaker-probe walk with
 
 ## Steps
 
-- [ ] helpers, class helpers, `driveStream` and siblings (18)
-- [ ] cascade, overflow, final error (22)
+- [x] helpers, class helpers, `driveStream` and siblings (16 rows; the plan's original count of 18 was not reconciled with the ledger)
+- [x] cascade, overflow, final error (22)
 - [ ] `openGroupStream` (27)
 - [ ] cooldown collapse (35)
 - [ ] breaker probe (42)

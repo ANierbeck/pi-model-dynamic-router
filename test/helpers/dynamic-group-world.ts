@@ -33,7 +33,12 @@ export const turnMessages = [{ role: 'user', content: 'plan the refactor', times
 export const followUpMessages = toolFollowUpMessages('plan the refactor');
 
 export function followUpWorld(
-  opts: { limited?: string[]; free?: string[]; pools?: typeof POOLS } = {}
+  opts: {
+    limited?: string[];
+    free?: string[];
+    pools?: typeof POOLS;
+    ctxOverrides?: Record<string, unknown>;
+  } = {}
 ) {
   const pools = { ...POOLS, ...opts.pools };
   const limited = new Set(opts.limited ?? []);
@@ -68,6 +73,7 @@ export function followUpWorld(
     lookupGdp: () => null,
     getGroupForCategory: (category: string) => category,
     classifyPrompt: vi.fn(async () => classification),
+    ...(opts.ctxOverrides ?? {}),
   };
   const orch = new StreamOrchestrator(ctx);
   const drive = vi.spyOn(orch, 'driveStream').mockResolvedValue(undefined as never);
