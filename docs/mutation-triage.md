@@ -1975,26 +1975,29 @@ Corrections made during this round and its review:
 
 ## Outcome of the 56 orchestrator survivors (2026-12-12, branch test/orchestrator-survivors-2026-12-12)
 
-Plan: `docs/plans/2026-12-12-orchestrator-false-kills.md`. The 56 `src/stream-orchestrator.ts` rows were ledgered SUITE-KILLED only by `test/release-rehearsal.test.ts` (a build kill). Each was pinned with `scripts/mutation-recheck.ts --tests <file>` (type check per mutant, then the pin file): **45 KILLED, 11 EQUIVALENT, 0 OPEN.** The ids are those of the 2026-12-11 nightly (run 48859186459).
+Plan: `docs/plans/2026-12-12-orchestrator-false-kills.md`. The 56 `src/stream-orchestrator.ts` rows were ledgered SUITE-KILLED only by `test/release-rehearsal.test.ts` (a build kill). Each was pinned with `scripts/mutation-recheck.ts --tests <file>` (type check per mutant, then the pin file): **47 KILLED, 9 EQUIVALENT, 0 OPEN.** The ids are those of the 2026-12-11 nightly (run 48859186459).
 
-**KILLED (45):**
+**KILLED (47):**
 - Batch A, `extractContextWindowFromError` (#1990, #1997, #2001) by `test/orchestrator-overflow-parse.test.ts`, which drives the private parser through the overflow path of `driveStream` (nothing is exported for a test).
 - Batch B (#2035 `recordServedRef` group guard, #2107 and #2120 `planToolFollowUp`, #2210 classifier notify) and batch D (#2554 continue narration, #2609 and #2611 `classifyBehindPin`) by `test/orchestrator-walk-pins.test.ts` and `test/tool-follow-up-group.test.ts` (its harness moved to `test/helpers/dynamic-group-world.ts`).
 - Batch C, hint decision records (#2283, #2305, #2306, #2310, #2312, #2316, #2318) by `test/hint-correction-prev-turn.test.ts`: a group HINT's correction record names the served ref, a model HINT writes exactly one `mhint` outcome record and no correction.
-- Batch E, thrown-open wording and warn gate, free-day-cap hook (#2704, #2706, #2709, #2775) by `test/orchestrator-walk-pins.test.ts`.
+- Batch E, thrown-open wording and warn gate, free-day-cap hook (#2704, #2706, #2709, #2775) and the finite-check on `result.resetAtMs` (#2784, #2786, L1414) by `test/orchestrator-walk-pins.test.ts`. The finite-check was first ruled EQUIVALENT (NaN and ±Infinity fail the wait condition anyway); the PR #238 review pointed out that a string reset time coerces in the subtraction and starts a wait-and-retry, the same wrong-typed-input precedent as #239/#388.
 - Batches F and G, the forced breaker probe (#3092, #3103, #3129-#3131, #3137, #3142, #3145-#3147, #3151, #3169, #3170) and the cooldown collapse retry (#3193, #3225, #3226, #3238, #3242, #3243, #3247, #3250, #3293, #3312, #3313) by `test/orchestrator-probe-collapse-pins.test.ts`.
 
-**EQUIVALENT (11):**
+**EQUIVALENT (9):**
 - #1965 `outer?.reason` in `openCandidateAttempt` (L60): the listener that reads it is registered only when `outer` exists; the mutant fails TS18048.
 - #2274 `'hintType' in classification` → `true` (L744): the inner branches test `hintType` themselves.
 - #2279 `if (log)` → `true` (L746): with the decision log off the writers throw on a null config and swallow it (fail-open), so no record is written either way. The log-off test pins that nothing is written.
 - #2489 `sessionCtx?.modelRegistry` inside the arrow of the hint fallback pool (L922): sessionCtx is defined under the enclosing `if`.
-- #2784, #2786 finite-check on `result.resetAtMs` (L1414): `resetInMs` only feeds `> 0 && <= waitMaxMs`, which NaN and ±Infinity fail anyway.
-- #3034, #3036 `allFailed && groupName` (L1672): `allFailed` is invariantly true at that point and `getFallbackGroup(undefined)` is null. Read from the code, not proven; a path that leaves the loop without an error and with candidates would break it.
+- #3034, #3036 `allFailed && groupName` (L1672): every loop iteration that does not return pushes an error, so `allFailed` is true at that point (the empty list returns earlier), and `getFallbackGroup(undefined)` is null. The PR #238 review found the one path that broke this: a silent skip without a recorded reason pushed nothing, so a walk of only such skips ended with no terminal event (a hang like pre-release finding t2) and skipped the fallback cascade. Fixed in the same PR (`pushError` with the default reason "skipped by tryStream (no reason recorded)", red-first in `test/thrown-stream-blocklist-seams.test.ts`); the ruling holds for the fixed code, checked by listing every `continue` of the loop.
 - #3084, #3086 `st.open && st.until !== undefined` in the breaker pick (L1731): `undefined < soonestUntil` is false.
 - #3351 `!prev` → `false` in `extractPreviousUserMessage` (L2010): `prev.content` throws inside the try, whose catch returns `undefined`.
 
-#1965, #2784 and #2786 were ruled by reading the code only; the other equivalents were also run through the recheck and survived with the pins in place.
+#1965 was ruled by reading the code only; the other equivalents were also run through the recheck and survived with the pins in place.
 
-The 56 ledger rows in `docs/mutation-data/nightly-orch-n12.json` carry these verdicts. The row at L1708 (`st.open || st.until !== undefined`, id 3072) is not in the nightly's undetected set, so it was never rechecked; it is the same redundant guard as #3084/#3086 and is ruled EQUIVALENT by reading, with those two.
+The 56 ledger rows in `docs/mutation-data/nightly-orch-n12.json` carry these verdicts. The row at L1708 (`st.open || st.until !== undefined`, ledger id 3072) is #3085 of the 2026-12-11 nightly. It was not among the rechecked rows; rechecked now with the probe pins it survives, the same redundant guard as #3084/#3086, ruled EQUIVALENT with them.
+
+The same rechecks killed three rows of the 210 OPEN set (`docs/plans/2026-11-24-orchestrator-pin-round.md`): #2002 (`!cw && !req`, L103) by `test/orchestrator-overflow-parse.test.ts`, #2774 (`?? 0` → `&& 0`, L1388) and #2777 (the free-day-cap log line, L1390, pinned with its full wording) by `test/orchestrator-walk-pins.test.ts`. Their ledger rows are REAL-KILLED; 207 remain OPEN.
+
+Each ledger row of this round names its 2026-12-11 nightly id in the `why` column, because the ledger ids are those of the 2026-11-24 run.
 

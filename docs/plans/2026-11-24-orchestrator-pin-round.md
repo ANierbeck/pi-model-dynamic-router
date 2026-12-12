@@ -1,6 +1,6 @@
 # Orchestrator pin round: the 210 OPEN mutants of N12
 
-**Status:** proposed — 2026-11-24. Follows from
+**Status:** proposed — 2026-11-24; 3 of the 210 (#2002, #2774, #2777 of the 2026-12-11 nightly) were killed on 2026-12-12 by `2026-12-12-orchestrator-false-kills.md`, 207 open. Follows from
 `2026-11-24-orchestrator-mutation-ledger.md` (its step 4: many real gaps
 get their own plan).
 

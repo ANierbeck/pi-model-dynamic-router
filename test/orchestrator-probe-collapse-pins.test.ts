@@ -13,8 +13,10 @@
 // Not pinned, ruled EQUIVALENT in docs/mutation-triage.md: the breaker pick's
 // `st.open && st.until !== undefined` (an `undefined` expiry never compares
 // below the running minimum) and the `allFailed && groupName` fallback gate
-// (the walk's allFailed is invariantly true at that point and
-// getFallbackGroup(undefined) is null).
+// (every loop iteration that does not return pushes an error, so allFailed is
+// true at that point; getFallbackGroup(undefined) is null). The silent-skip
+// path broke that invariant until the PR #238 review; its pin is in
+// test/thrown-stream-blocklist-seams.test.ts.
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { walkStubWorld, type WalkStubConfig } from './helpers/walk-stub-ctx.ts';
@@ -110,7 +112,9 @@ describe('forced half-open breaker probe', () => {
       limitSecs: 1,
     });
     const run = world.run(candidates);
-    await vi.advanceTimersByTimeAsync(4_000);
+    // Covers the 3 s wait (1 s cooldown + 2 s) and the harness's own 500 ms
+    // drain race, with room to spare.
+    await vi.advanceTimersByTimeAsync(10_000);
     const { text } = await run;
     expect(text).toContain("Waiting 1s for wq/y-1's cooldown, then probing");
     expect(opened).toEqual(['wq/y-1']);

@@ -11,8 +11,10 @@
 //   #1990 `!detail` → false        — an overflow without detail must not throw
 //   #1997 `||` → `&&` (cw/req)     — a message with only one of the two numbers
 //                                    yields no discovered window
-//   #2001/#2002 `!cw || !req`      — a zero window or zero requested count is
-//                                    not a discovery
+//   #2001 `!cw || !req` → false    — a zero window or zero requested count is
+//                                    not a discovery (the `&&` mutant #2002
+//                                    of the same line, an OPEN row of the pin
+//                                    round, is killed by these tests too)
 
 import { describe, it, expect, vi } from 'vitest';
 import { walkStubWorld } from './helpers/walk-stub-ctx.ts';

@@ -11,8 +11,11 @@
 //         unexpected errors
 //   #2775 `ctx.limitFreeDayCap?.(…)` — a context without the free-day-cap
 //         hook still narrates the cap
+//   #2784/#2786 the finite-check on `result.resetAtMs` — a reset time that is
+//         not a number (a string from a provider adapter) must not start the
+//         wait-for-reset path; the subtraction would coerce it
 
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { walkStubWorld } from './helpers/walk-stub-ctx.ts';
 import { routerLog, warnLog } from '../src/logger.ts';
 
@@ -90,6 +93,37 @@ describe('the OpenRouter free-tier daily cap', () => {
     });
     const { text } = await world.run(['prov/a:free']);
     expect(text).toContain('free-tier daily request cap reached');
-    expect(routerLog).toHaveBeenCalledWith(expect.stringContaining('0 :free model(s) limited'));
+    // The whole log line: it names the decision (an account-wide cap, not a
+    // per-model backoff), so its wording is pinned, not only the count.
+    expect(routerLog).toHaveBeenCalledWith(
+      expect.stringMatching(
+        /^\[router\] prov\/a:free — OpenRouter free-tier daily cap \(account-wide\): 0 :free model\(s\) limited until \d{4}-/
+      )
+    );
+  });
+});
+
+describe('the wait-for-reset path only trusts a numeric reset time', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('a reset time that is a numeric string is not waited for', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    const world = walkStubWorld({
+      results: {
+        '*': {
+          ok: false,
+          reason: 'rate_limit_exceeded',
+          // wrong-typed on purpose: `"…" - Date.now()` would coerce to ~1000
+          resetAtMs: String(Date.now() + 1_000) as unknown as number,
+        },
+      },
+      ctxOverrides: { getRateLimitWaitMaxMs: () => 5_000 },
+    });
+    const run = world.run(['prov/a']);
+    // Covers a 3 s wait-and-retry (reset + 2 s) of a mutant and the harness's
+    // own 500 ms drain race, with room to spare.
+    await vi.advanceTimersByTimeAsync(10_000);
+    await run;
+    expect(world.attempts.map((a) => a.ref)).toEqual(['prov/a']);
   });
 });
