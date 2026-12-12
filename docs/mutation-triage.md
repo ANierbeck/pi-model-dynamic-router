@@ -1939,7 +1939,7 @@ The 68 survivors by file: `stream-orchestrator.ts` 56, `routing.ts` 6, `metrics.
 
 The other 16 of the 88 are killed by a behavioural test (`release-rehearsal` is not their killer), so those verdicts hold.
 
-Tooling defect, open: `scripts/mutation-recheck.ts` counts any failing test file as a kill. A test that fails on a compile or pack error is not a behavioural kill. Fix planned: a kill requires a failing assertion, not a build failure. The owner decides whether this round or a separate `fix:` commit carries it.
+Tooling defect, fixed on branch `test/mutation-recheck-2026-12-12` (commit `114ebd2`, then the copy-policy follow-up): `scripts/mutation-recheck.ts` counted any failing test file as a kill, so a build failure of a type-breaking mutant became a kill. Now each mutant is type-checked first. A mutant that does not type-check runs without the build-running tests (`BUILD_RUNNING_TESTS`), and a mutant that type-checks keeps every test, so a real packaging regression still counts. The tool's own test file never runs in a mutant copy (`TOOL_SELF_TESTS`).
 
 The 4 NEW literals of the empty-candidate narration (`src/stream-orchestrator.ts:1169, 1171, 1172, 1174`) are pinned in `test/walk-empty-candidates.test.ts`. The mutants are killed by that file (killer named, `scripts/mutation-recheck.ts --tests`). The helper `test/helpers/walk-stub-ctx.ts` gained an optional `drive` argument, which is backward compatible. The four ledger rows are not yet changed from NEW; that happens in the ledger round, after the owner has decided on the 68 survivors above.
 

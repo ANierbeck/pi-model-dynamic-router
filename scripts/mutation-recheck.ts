@@ -27,12 +27,13 @@
 // m2). Unconfirmed kills are reported as "unconfirmed" with the rejected
 // files.
 //
-// Test files that run the build (BUILD_RUNNING_TESTS, scripts/lib/recheck-verdict.ts)
-// are removed from every mutant copy. Pinned defect (2026-12-12): the packing
-// test test/release-rehearsal.test.ts runs `npm pack`, whose prepack builds and
-// type-checks the tree, so every type-breaking source mutant "killed" it, and 72
-// of 88 carry-over rows were such build kills. Pinned by
-// test/mutation-recheck-verdict.test.ts.
+// Copy policy (scripts/lib/recheck-verdict.ts, applyCopyPolicy): the tool's own
+// tests never run in a mutant copy. Each mutant is type-checked first. A mutant
+// that does not type-check runs without the build-running tests, because their
+// failure (the packing test runs `npm pack`, whose prepack builds the tree) is a
+// build failure, not behaviour; 72 of 88 carry-over rows were such build kills
+// (2026-12-12). A mutant that type-checks keeps every test, so a real packaging
+// regression still counts. Pinned by test/mutation-recheck-verdict.test.ts.
 //
 // With --tests <comma-separated test files> only those files run per mutant
 // (the second use: "which survivors do the NEW tests kill?").
@@ -46,7 +47,7 @@ import { spawn } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { offsetOf } from './lib/cli.ts';
-import { BUILD_RUNNING_TESTS, verdictFor } from './lib/recheck-verdict.ts';
+import { applyCopyPolicy, verdictFor } from './lib/recheck-verdict.ts';
 
 interface Mutant {
   id: string;
@@ -101,6 +102,22 @@ function runVitest(
       liveChildren.delete(child);
       clearTimeout(timer);
       resolve({ code, out, timedOut: signal === 'SIGKILL' });
+    });
+  });
+}
+
+/** `tsc --noEmit` in the copy. `timedOut` is reported apart, so a cut-off check is never read as a type error. */
+function typeCheck(dir: string): Promise<{ checks: boolean; timedOut: boolean }> {
+  return new Promise((resolve) => {
+    const child = spawn('npx', ['tsc', '--noEmit'], { cwd: dir });
+    liveChildren.add(child);
+    child.stdout.on('data', () => {});
+    child.stderr.on('data', () => {});
+    const timer = setTimeout(() => child.kill('SIGKILL'), RUN_TIMEOUT_MS);
+    child.on('close', (code, signal) => {
+      liveChildren.delete(child);
+      clearTimeout(timer);
+      resolve({ checks: code === 0, timedOut: signal === 'SIGKILL' });
     });
   });
 }
@@ -202,6 +219,7 @@ async function main(argv: string[]): Promise<number> {
       original: string;
       bailOut: string;
       timedOut: boolean;
+      typeChecks: boolean;
     }> = [];
     const worker = async (n: number): Promise<void> => {
       const dir = join(scratch, `w${n}`);
@@ -210,7 +228,7 @@ async function main(argv: string[]): Promise<number> {
         filter: (src) => !/[\\/]node_modules([\\/]|$)/.test(src),
       });
       symlinkSync(realpathSync(join(treeDir, 'node_modules')), join(dir, 'node_modules'));
-      for (const build of BUILD_RUNNING_TESTS) rmSync(join(dir, build), { force: true });
+      applyCopyPolicy({ dir, sourceDir: treeDir, typeChecks: true });
       const originals = new Map<string, string>();
       for (const file of Object.keys(report.files))
         originals.set(file, readFileSync(join(dir, file), 'utf8'));
@@ -236,6 +254,12 @@ async function main(argv: string[]): Promise<number> {
         const mutated = original.slice(0, start) + (mutant.replacement ?? '') + original.slice(end);
         writeFileSync(join(dir, file), mutated);
         try {
+          const types = await typeCheck(dir);
+          if (types.timedOut) {
+            results.push({ ...base, result: 'timeout' });
+            continue;
+          }
+          applyCopyPolicy({ dir, sourceDir: treeDir, typeChecks: types.checks });
           const run = await runVitest(dir, maxWorkers, tests);
           if (!run.timedOut && run.code === 0) {
             results.push({ ...base, result: 'survived' });
@@ -252,10 +276,12 @@ async function main(argv: string[]): Promise<number> {
               original,
               bailOut: run.out,
               timedOut: run.timedOut,
+              typeChecks: types.checks,
             });
           }
         } finally {
           writeFileSync(join(dir, file), original);
+          applyCopyPolicy({ dir, sourceDir: treeDir, typeChecks: true });
         }
         if (results.length % 25 === 0) process.stderr.write(`${results.length} rechecked\n`);
       }
@@ -266,6 +292,7 @@ async function main(argv: string[]): Promise<number> {
     for (const p of pending) {
       const dir = p.dir;
       writeFileSync(join(dir, p.file), p.mutated);
+      applyCopyPolicy({ dir, sourceDir: treeDir, typeChecks: p.typeChecks });
       try {
         // bail=1 names only the first failing file; if it does not confirm,
         // widen to every failing file of a full (non-bail) run.
@@ -290,6 +317,7 @@ async function main(argv: string[]): Promise<number> {
         });
       } finally {
         writeFileSync(join(dir, p.file), p.original);
+        applyCopyPolicy({ dir, sourceDir: treeDir, typeChecks: true });
       }
     }
     writeFileSync(

@@ -1,19 +1,30 @@
 // test/mutation-recheck-verdict.test.ts
 //
-// scripts/lib/recheck-verdict.ts — the verdict of one re-checked mutant, and
-// the set of test files a mutant run must not use.
+// scripts/lib/recheck-verdict.ts — the verdict of one re-checked mutant, the
+// test files a mutant copy must not run, and the copy policy that applies it.
 //
 // Pinned defect (2026-12-12): `test/release-rehearsal.test.ts` runs `npm pack`,
 // whose prepack builds and type-checks the tree. A source mutant that breaks
 // the types made that packing test fail, and the recheck counted the failure
 // as a behavioural kill: 72 of the 88 "SUITE-KILLED" carry-over rows were such
-// build kills, and without that file 68 of them survive. A test that runs the
-// build cannot judge a source mutant behaviourally, so mutant runs leave it out.
+// build kills. The rule now: a mutant that does NOT type-check runs without the
+// build-running tests, because their failure is a build failure, not behaviour.
+// A mutant that type-checks keeps every test, so a real packaging regression
+// still counts as a kill.
+//
+// The tool's own tests (this file) never run in a mutant copy: they judge the
+// tool, not the source, and their guard assertions need the real tree.
 
-import { readdirSync, readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
-import { BUILD_RUNNING_TESTS, verdictFor } from '../scripts/lib/recheck-verdict.ts';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import {
+  applyCopyPolicy,
+  BUILD_RUNNING_TESTS,
+  TOOL_SELF_TESTS,
+  verdictFor,
+} from '../scripts/lib/recheck-verdict.ts';
 
 const repoRoot = join(__dirname, '..');
 
@@ -41,21 +52,71 @@ describe('verdictFor', () => {
   });
 });
 
+describe('applyCopyPolicy', () => {
+  let work: string;
+  let source: string;
+  let copy: string;
+
+  const write = (root: string, rel: string, text: string): void => {
+    mkdirSync(join(root, rel.split('/').slice(0, -1).join('/')), { recursive: true });
+    writeFileSync(join(root, rel), text);
+  };
+
+  beforeEach(() => {
+    work = mkdtempSync(join(tmpdir(), 'recheck-policy-'));
+    source = join(work, 'source');
+    copy = join(work, 'copy');
+    for (const rel of [...BUILD_RUNNING_TESTS, ...TOOL_SELF_TESTS, 'test/ordinary.test.ts']) {
+      write(source, rel, `// from source: ${rel}`);
+      write(copy, rel, `// from source: ${rel}`);
+    }
+  });
+  afterEach(() => {
+    rmSync(work, { recursive: true, force: true });
+  });
+
+  it('a mutant that does not type-check runs without the build-running tests', () => {
+    applyCopyPolicy({ dir: copy, sourceDir: source, typeChecks: false });
+    for (const rel of BUILD_RUNNING_TESTS) expect(() => readFileSync(join(copy, rel))).toThrow();
+    expect(readFileSync(join(copy, 'test/ordinary.test.ts'), 'utf8')).toContain('ordinary');
+  });
+
+  it('a mutant that type-checks keeps the build-running tests, so a packaging regression still counts', () => {
+    applyCopyPolicy({ dir: copy, sourceDir: source, typeChecks: false });
+    applyCopyPolicy({ dir: copy, sourceDir: source, typeChecks: true });
+    for (const rel of BUILD_RUNNING_TESTS) {
+      expect(readFileSync(join(copy, rel), 'utf8')).toBe(`// from source: ${rel}`);
+    }
+  });
+
+  it('the tool self-tests never run in a mutant copy, whatever the type check says', () => {
+    applyCopyPolicy({ dir: copy, sourceDir: source, typeChecks: true });
+    for (const rel of TOOL_SELF_TESTS) expect(() => readFileSync(join(copy, rel))).toThrow();
+  });
+});
+
 describe('BUILD_RUNNING_TESTS', () => {
   it('names the packing test, whose failure on a source mutant is a build failure', () => {
     expect(BUILD_RUNNING_TESTS).toContain('test/release-rehearsal.test.ts');
   });
 
-  it('lists every test file that spawns a build or a pack, so none can slip into mutant runs', () => {
-    // Code lines only (comments skipped). `npm pack --ignore-scripts` runs no
-    // prepack, so it does not build and is not a build runner.
+  it('lists every test file that runs a build or a pack, at any depth, so none slips through', () => {
+    // Code lines only. `npm pack --ignore-scripts` runs no prepack. Importing the
+    // rehearsal module runs the build through its entry point.
     const buildCall =
-      /^(?!\s*\/\/).*(npm['"`,\s]+run['"`,\s]+build|npm['"`,\s]+pack\b(?![^\n]*--ignore-scripts)|npx['"`,\s]+tsc|['"`]tsc['"`])/m;
-    const testDir = join(repoRoot, 'test');
-    const runsBuild = readdirSync(testDir)
-      .filter((f) => f.endsWith('.test.ts') && f !== 'mutation-recheck-verdict.test.ts')
-      .filter((f) => buildCall.test(readFileSync(join(testDir, f), 'utf8')))
-      .map((f) => `test/${f}`);
+      /^(?!\s*\/\/).*(npm['"`,\s]+run['"`,\s]+build|npm['"`,\s]+pack\b(?![^\n]*--ignore-scripts)|\btsc\b|from ['"][^'"]*release-rehearsal)/m;
+    const testRoot = join(repoRoot, 'test');
+    const walk = (rel: string): string[] =>
+      readdirSync(join(testRoot, rel), { withFileTypes: true }).flatMap((e) =>
+        e.isDirectory()
+          ? walk(join(rel, e.name))
+          : e.name.endsWith('.test.ts')
+            ? [join('test', rel, e.name)]
+            : []
+      );
+    const runsBuild = walk('')
+      .filter((f) => f !== 'test/mutation-recheck-verdict.test.ts')
+      .filter((f) => buildCall.test(readFileSync(join(repoRoot, f), 'utf8')));
     // Positive control: the scan must see the known build runner, or it is vacuous.
     expect(runsBuild).toContain('test/release-rehearsal.test.ts');
     expect(runsBuild.filter((f) => !BUILD_RUNNING_TESTS.includes(f))).toEqual([]);
