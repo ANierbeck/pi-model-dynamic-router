@@ -1,6 +1,6 @@
 # Orchestrator pin round: the 210 OPEN mutants of N12
 
-**Status:** in progress — 2026-11-24; batches 1–3 done 2026-12-12 (38 + 27 rows; the pre-round suite already kills 40 open rows, see the triage entry); 3 of the 210 (#2002, #2774, #2777 of the 2026-12-11 nightly) were killed on 2026-12-12 by `2026-12-12-orchestrator-false-kills.md`, 113 open. Follows from
+**Status:** done — 2026-12-13; all 113 OPEN rows that remained after batch 3 are decided (109 REAL-KILLED, 4 EQUIVALENT, 0 OPEN — `docs/mutation-triage.md`, batches 4–6 + residuals). Batches 1–3 were done 2026-12-12 (38 + 27 rows; the pre-round suite already kills 40 open rows, see the triage entry); 3 of the 210 (#2002, #2774, #2777 of the 2026-12-11 nightly) were killed on 2026-12-12 by `2026-12-12-orchestrator-false-kills.md`. Follows from
 `2026-11-24-orchestrator-mutation-ledger.md` (its step 4: many real gaps
 get their own plan).
 
@@ -60,6 +60,6 @@ calls, a stream that honours abort signals, and a breaker-probe walk with
 - [x] helpers, class helpers, `driveStream` and siblings (16 rows; the plan's original count of 18 was not reconciled with the ledger)
 - [x] cascade, overflow, final error (22)
 - [x] `openGroupStream` (27)
-- [ ] cooldown collapse (35)
-- [ ] breaker probe (42)
-- [ ] walk main loop (66)
+- [x] cooldown collapse, final error, helpers (batch 6; 26 rows)
+- [x] breaker probe (batch 5; 25 rows)
+- [x] walk main loop (batches 4a/4b; 62 rows) + residual pins b4c (8 rows)
