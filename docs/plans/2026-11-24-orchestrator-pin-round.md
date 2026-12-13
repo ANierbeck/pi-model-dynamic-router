@@ -1,6 +1,6 @@
 # Orchestrator pin round: the 210 OPEN mutants of N12
 
-**Status:** in progress — 2026-12-13; batches 1–3 are done (2026-12-12). Of the 113 rows left after batch 3, 67 are decided (64 REAL-KILLED, 3 EQUIVALENT) and 46 are OPEN again: the first version of this round copied verdicts onto the wrong ledger rows (ledger ids are not report ids), see `docs/mutation-triage.md`, "Correction". 3 of the 210 (#2002, #2774, #2777 of the 2026-12-11 nightly) were killed on 2026-12-12 by `2026-12-12-orchestrator-false-kills.md`. Follows from
+**Status:** done — 2026-12-13; batches 1–3 are done (2026-12-12). Of the 113 rows left after batch 3, the first version of the batches 4–6 round decided 67; the other 46 had been mis-recorded (it copied verdicts onto the wrong ledger rows, because ledger ids are not report ids; see `docs/mutation-triage.md`, "Correction") and were pinned in the follow-up round the same day. The ledger has 0 OPEN rows. 3 of the 210 (#2002, #2774, #2777 of the 2026-12-11 nightly) were killed on 2026-12-12 by `2026-12-12-orchestrator-false-kills.md`. Follows from
 `2026-11-24-orchestrator-mutation-ledger.md` (its step 4: many real gaps
 get their own plan).
 
@@ -61,4 +61,4 @@ None open. Resolved with the first version of the round:
 - [x] cooldown collapse, final error, helpers (batch 6; 26 rows)
 - [x] breaker probe (batch 5; 25 rows)
 - [x] walk main loop, probe, collapse: first pass (batches 4a/4b/5/6 + b4c; 113 rows) — verdicts corrected 2026-12-13 to 67 decided / 46 OPEN
-- [ ] follow-up pass: pin the 46 rows still OPEN (their report ids are in the ledger `why`; rows are aligned by mutator, replacement and original text, never by the ledger `id`)
+- [x] follow-up pass: pin the 46 rows still OPEN (42 REAL-KILLED, 4 EQUIVALENT) (their report ids are in the ledger `why`; rows are aligned by mutator, replacement and original text, never by the ledger `id`)

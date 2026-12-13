@@ -23,8 +23,23 @@
 //     fall into the cooldown collapse for a second retry.
 //   - #3165 (ledger-only) the collapse fires only when EVERY failed candidate
 //     is in cooldown, not when only some are.
+//
+// Follow-up round (the rows PR #241 left OPEN):
+//   - #3154/#3155 a failed probe is recorded and fed to the breaker seam.
+//   - #3159/#3161/#3163 a probe whose consume throws does the same.
+//   - #3166/#3309 the probe's and the collapse retry's stream time is a
+//     duration, not a timestamp sum.
+//   - #3199/#3200 the collapse waits only for a positive budget that covers
+//     the shortest cooldown; #3208/#3215 its two routerLog lines.
+//   - #3258/#3259 a collapse retry that overflows raises the compaction
+//     error with the detail, or with the token estimate when there is none.
+//   - #3270 a collapse retry with a repetition loop is recorded.
+//   - #3302-#3306/#3314 a collapse retry whose consume throws is recorded,
+//     observed and aggregated; its local slot is released.
+//   Not pinned: #3183 (`candidates.length > 0` -> true) and #3184 (-> `>= 0`)
+//   are equivalent — allFailed already implies at least one candidate.
 
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { walkStubWorld } from './helpers/walk-stub-ctx.ts';
 import { routerLog } from '../src/logger.ts';
 
@@ -179,5 +194,158 @@ describe('the hard-limit narration of a collapse retry', () => {
     const { text } = await world.run(['wp/x-1', 'wq/y-1']);
     expect(text).toContain('> [router] wp/x-1 — stream stalled (likely rate limit)');
     expect(text).not.toContain('empty response');
+  });
+});
+
+describe('the forced probe failure bookkeeping', () => {
+  it('records a failed probe and feeds it to the breaker seam (#3154, #3155)', async () => {
+    const { world } = probeWorld({
+      result: { ok: false, reason: 'provider_error', detail: 'HTTP 503 upstream' },
+    });
+    await world.run(['wp/x-1', 'wq/y-1']);
+    expect(world.ctx.recordStreamFailure).toHaveBeenCalledWith(
+      'wq/y-1',
+      'provider_error',
+      undefined,
+      'HTTP 503 upstream'
+    );
+    expect(world.ctx.observeProviderFailure).toHaveBeenCalledWith(
+      'wq/y-1',
+      'provider_error',
+      'HTTP 503 upstream'
+    );
+  });
+
+  it('does the same for a probe whose consume throws (#3159, #3161, #3163)', async () => {
+    const { world } = probeWorld({
+      consume: vi.fn(async () => {
+        throw new Error('bridge exploded');
+      }),
+    });
+    await world.run(['wp/x-1', 'wq/y-1']);
+    expect(world.ctx.observeFailure).toHaveBeenCalledWith('wq/y-1', 'bridge exploded');
+    expect(world.ctx.recordStreamFailure).toHaveBeenCalledWith(
+      'wq/y-1',
+      'provider_error',
+      undefined,
+      'bridge exploded'
+    );
+    expect(world.ctx.observeProviderFailure).toHaveBeenCalledWith(
+      'wq/y-1',
+      'provider_error',
+      'bridge exploded'
+    );
+  });
+
+  it('books the probe stream time as a duration (#3166)', async () => {
+    const { world } = probeWorld();
+    await world.run(['wp/x-1', 'wq/y-1']);
+    expect(world.ctx.addTurnStreamMs).toHaveBeenCalled();
+    for (const [ms] of world.ctx.addTurnStreamMs.mock.calls) expect(ms).toBeLessThan(60_000);
+  });
+});
+
+describe('the total cooldown collapse retry', () => {
+  afterEach(() => vi.useRealTimers());
+
+  function collapseWorld(config: {
+    result?: unknown;
+    consume?: (ref: string) => unknown;
+    limitSecs?: number;
+    waitMaxMs?: number;
+  }) {
+    return walkStubWorld({
+      results: { '*': config.result ?? { ok: false, reason: 'empty_response' } },
+      ...(config.consume ? { consume: config.consume } : {}),
+      ctxOverrides: {
+        isLimited: () => true,
+        router: { setCurModel: vi.fn(), limitSecs: () => config.limitSecs ?? 0 },
+        getRateLimitWaitMaxMs: () => config.waitMaxMs ?? 0,
+        recordStreamFailure: vi.fn(() => ({ hardLimited: false })),
+      },
+    });
+  }
+
+  it('force-retries without waiting when the wait budget is zero (#3199, #3200, #3215)', async () => {
+    vi.mocked(routerLog).mockClear();
+    const world = collapseWorld({ limitSecs: 0, waitMaxMs: 0 });
+    const { text } = await world.run(['wp/x-1', 'wq/y-1']);
+    expect(text).toContain('All models in cooldown, retrying wp/x-1 (shortest cooldown, 0s)...');
+    expect(text).not.toContain('waiting');
+    expect(routerLog).toHaveBeenCalledWith(
+      '[router] Total cooldown collapse — all 2 candidate(s) in cooldown. Force-retrying wp/x-1 (0s remaining).'
+    );
+  }, 10_000);
+
+  it('force-retries when the shortest cooldown is longer than the budget (#3199)', async () => {
+    const world = collapseWorld({ limitSecs: 60, waitMaxMs: 5_000 });
+    const { text } = await world.run(['wp/x-1', 'wq/y-1']);
+    expect(text).toContain('All models in cooldown, retrying wp/x-1 (shortest cooldown, 60s)...');
+    expect(text).not.toContain('waiting');
+  });
+
+  it('waits for the shortest cooldown inside the budget and logs it (#3208)', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    vi.mocked(routerLog).mockClear();
+    const world = collapseWorld({ limitSecs: 1, waitMaxMs: 5_000 });
+    const run = world.run(['wp/x-1', 'wq/y-1']);
+    await vi.advanceTimersByTimeAsync(10_000);
+    await run;
+    expect(routerLog).toHaveBeenCalledWith(
+      '[router] Total cooldown collapse — all 2 candidate(s) in cooldown. Waiting 1s for wp/x-1 (shortest cooldown), then retrying.'
+    );
+  });
+
+  it('raises the compaction error with the overflow detail (#3258)', async () => {
+    const world = collapseWorld({
+      result: { ok: false, reason: 'context_overflow', detail: 'window is 8k' },
+    });
+    const { events } = await world.run(['wp/x-1', 'wq/y-1']);
+    expect(errorText(events)).toContain('prompt is too long: window is 8k');
+  });
+
+  it('falls back to the token estimate when the overflow has no detail (#3259)', async () => {
+    const world = collapseWorld({ result: { ok: false, reason: 'context_overflow' } });
+    const { events } = await world.run(['wp/x-1', 'wq/y-1']);
+    expect(errorText(events)).toContain(
+      'prompt is too long: 100 tokens exceeds the maximum context length'
+    );
+  });
+
+  it('records a repetition loop of the retry under its own reason (#3270)', async () => {
+    const world = collapseWorld({
+      result: { ok: false, reason: 'repetition_loop', detail: 'abab' },
+    });
+    await world.run(['wp/x-1', 'wq/y-1']);
+    expect(world.ctx.recordStreamFailure).toHaveBeenCalledWith(
+      'wp/x-1',
+      'repetition_loop',
+      undefined,
+      'abab'
+    );
+  });
+
+  it('records, observes and aggregates a retry whose consume throws (#3302, #3303, #3304, #3306)', async () => {
+    const world = collapseWorld({
+      consume: vi.fn(async () => {
+        throw new Error('kaput');
+      }),
+    });
+    const { events } = await world.run(['wp/x-1', 'wq/y-1']);
+    expect(errorText(events)).toContain('wp/x-1: kaput');
+    expect(world.ctx.observeFailure).toHaveBeenCalledWith('wp/x-1', 'kaput');
+    expect(world.ctx.recordStreamFailure).toHaveBeenCalledWith(
+      'wp/x-1',
+      'provider_error',
+      undefined,
+      'kaput'
+    );
+  });
+
+  it('books the retry stream time as a duration and releases its local slot (#3309, #3314)', async () => {
+    const world = collapseWorld({});
+    await world.run(['wp/x-1', 'wq/y-1']);
+    expect(world.ctx.releaseLocalSlot).toHaveBeenCalledWith('wp/x-1');
+    for (const [ms] of world.ctx.addTurnStreamMs.mock.calls) expect(ms).toBeLessThan(60_000);
   });
 });

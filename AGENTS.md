@@ -126,7 +126,8 @@
   incl. the Ollama merge's picker-field round-trip (3884 passing / 3 skipped)
   + the orchestrator false-kill pins with the silent-skip hang fix (3930
   passing / 3 skipped) + the orchestrator pin round batches 1–6 first pass
-  + the PR #241 review pins and ledger repair (3992 passing / 3 skipped);
+  + the PR #241 review pins and ledger repair + the pin-round follow-up
+  (4021 passing / 3 skipped);
   do not lower the
   bar to a count).
   Don't lower the `coverage.thresholds` in `vitest.config.ts` to unblock a
