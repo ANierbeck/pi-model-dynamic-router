@@ -4,6 +4,9 @@
 // truncated_length branches, the paid rate-limit branch, the soft-failure
 // tail, the thrown-open catch and the finally block.
 //
+// Mutant numbers (#NNNN) in this file are 2026-12-11 nightly REPORT ids, not the
+// ledger's `id` column (see docs/mutation-triage.md, "Correction").
+//
 // Pinned here (the open mutants of this region that survive the existing
 // suite; every other mutant of the region is killed by an existing file —
 // walk-narration-pins, drive-stream-cascade-pins, provider-breaker-

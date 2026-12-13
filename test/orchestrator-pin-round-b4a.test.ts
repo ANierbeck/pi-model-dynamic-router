@@ -3,6 +3,9 @@
 // ledger for the walkCandidates main loop (ids of the 2026-12-11 nightly,
 // run 48859186459). Kill evidence per pin is in docs/mutation-triage.md.
 //
+// Mutant numbers (#NNNN) in this file are 2026-12-11 nightly REPORT ids, not the
+// ledger's `id` column (see docs/mutation-triage.md, "Correction").
+//
 //   #2801 the wait-for-reset boundary: a reset announced for exactly NOW is
 //         not waited for — the wait needs a strictly positive remaining time
 //   #2842 a post-wait retry that still fails names its reason in the

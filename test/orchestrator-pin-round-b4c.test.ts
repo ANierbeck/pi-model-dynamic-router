@@ -4,12 +4,18 @@
 // docs/plans/2026-11-24-orchestrator-pin-round.md. Kill evidence per pin is
 // recorded in docs/mutation-triage.md.
 //
+// Mutant numbers (#NNNN) in this file are 2026-12-11 nightly REPORT ids, not the
+// ledger's `id` column (see docs/mutation-triage.md, "Correction").
+//
 //   #2732 a successful walk records the served ref via ctx.recordOk — the
 //         mutant drops the call, so the spy is never called
-//   #2964 the paid-cloud rate-limit branch labels a stall_timeout as
+//   #2957 the paid-cloud rate-limit branch labels a stall_timeout as
 //         "stream stalled (likely rate limit)"
-//   #2989 the soft-failure branch labels a stall_timeout as
+//   #2982 the soft-failure branch labels a stall_timeout as
 //         "stream stalled mid-response"
+//   #2977 the soft-failure branch labels an empty_timeout as
+//         "no response within timeout"
+//   #3002 any other soft-failure reason falls back to "empty response from model"
 //
 // #2797 (waitMaxMs > 0 -> waitMaxMs >= 0) is equivalent and therefore not
 // pinned: with waitMaxMs === 0 the later conjunct
@@ -40,7 +46,7 @@ describe('driveStream: success bookkeeping', () => {
 });
 
 describe('driveStream: paid-cloud rate-limit narration', () => {
-  it('labels a paid stall_timeout as "stream stalled (likely rate limit)" (#2964)', async () => {
+  it('labels a paid stall_timeout as "stream stalled (likely rate limit)" (#2957)', async () => {
     const w = walkStubWorld({
       results: {
         'prov/paid': { ok: false, reason: 'stall_timeout' },
@@ -53,7 +59,7 @@ describe('driveStream: paid-cloud rate-limit narration', () => {
 });
 
 describe('driveStream: soft-failure narration', () => {
-  it('labels a soft stall_timeout as "stream stalled mid-response" (#2989)', async () => {
+  it('labels a soft stall_timeout as "stream stalled mid-response" (#2982)', async () => {
     // A :free ref is never paid-cloud-rate-limit-shaped (the seam returns false
     // for it), so the walk takes the soft-failure branch. An ollama/ ref would
     // also be soft, but the walk's local-availability guard probes the real
@@ -66,5 +72,27 @@ describe('driveStream: soft-failure narration', () => {
     });
     const { text } = await w.run(['prov/free:free', 'c/two']);
     expect(text).toContain('> [router] prov/free:free — stream stalled mid-response');
+  });
+
+  it('labels a soft empty_timeout as "no response within timeout" (#2977)', async () => {
+    const w = walkStubWorld({
+      results: {
+        'prov/free:free': { ok: false, reason: 'empty_timeout' },
+        'c/two': { ok: true },
+      },
+    });
+    const { text } = await w.run(['prov/free:free', 'c/two']);
+    expect(text).toContain('> [router] prov/free:free — no response within timeout');
+  });
+
+  it('labels any other soft failure reason as "empty response from model" (#3002)', async () => {
+    const w = walkStubWorld({
+      results: {
+        'prov/free:free': { ok: false, reason: 'empty_response' },
+        'c/two': { ok: true },
+      },
+    });
+    const { text } = await w.run(['prov/free:free', 'c/two']);
+    expect(text).toContain('> [router] prov/free:free — empty response from model');
   });
 });

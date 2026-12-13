@@ -3,6 +3,9 @@
 // and the total cooldown collapse of src/stream-orchestrator.ts (the walk's
 // last-resort tail), plus the routerLog line of narrateBreakerOpen (L221).
 //
+// Mutant numbers (#NNNN) in this file are 2026-12-11 nightly REPORT ids, not the
+// ledger's `id` column (see docs/mutation-triage.md, "Correction").
+//
 // Pinned here (each listed mutant is killed by one of these tests):
 //   - #2028 narrateBreakerOpen's routerLog line ("— skipping its models for
 //     <cooldown>"): the user-visible pushRouterInfoLogged twin ALSO reaches
