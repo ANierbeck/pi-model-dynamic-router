@@ -2034,3 +2034,13 @@ Notes:
 - Rows killed: the killer file is the confirmed full-suite killer of the recheck run (`/tmp` artifacts are not kept; re-run with `scripts/mutation-recheck.ts` and the report ids in `why`).
 - The nightly-revision tree is not `main` HEAD; kills transfer because no mutant of this round targets the three differing lines.
 - Suite after the round: see the ratchet line in `AGENTS.md`. New test files: `test/orchestrator-pin-round-b4a.test.ts`, `-b4b`, `-b5`, `-b6`, `-b4c`.
+
+### Follow-up round: the 46 rows left OPEN by the correction
+
+Plan: `docs/plans/2026-11-24-orchestrator-pin-round.md`. The 46 rows were rechecked and pinned under their correct 2026-12-11 report ids (the id is in each row's `why`). **42 REAL-KILLED, 4 EQUIVALENT, 0 OPEN.** The ledger now totals 238 REAL-KILLED, 47 EQUIVALENT, 8 SUITE-KILLED, 0 OPEN of 293.
+
+- Pins: the walk main loop in `test/orchestrator-pin-round-b4a.test.ts` (breaker-skip note, thrown-open breaker feed, abandoned null open, the empty 429 body log line, the aggregate name of a rate-limited candidate, the empty "trying" suffix of the last candidate on six branches, the wait-for-reset boundary / seconds / routerLog line / stream time, the try-larger overflow record and recursive label, repetition-loop and truncation records and wording) and the probe and collapse tail in `test/orchestrator-pin-round-b6.test.ts` (probe failure bookkeeping, collapse wait budget and its two routerLog lines, the compaction error text with and without detail, the repetition-loop record, a throwing retry, local slot release, stream time).
+- EQUIVALENT: #2763 (`?? ''` fed to `isFreeTierDailyCapText`, which looks for one substring that neither value contains), #2796 (`waitMaxMs > 0` → `true`: at 0 the later conjuncts cannot hold), #3183 and #3184 (the `candidates.length > 0` conjunct of the collapse guard is redundant with `allFailed`).
+- Red-first evidence: all 46 ids were run against the nightly-revision tree with `scripts/mutation-recheck.ts --tests` over the two pin files; 41 were killed on the first run, #2921 (the no-detail "loop detected" wording) survived and got its own test, the other 4 are the EQUIVALENT rows above.
+- The redundancy gate stopped a new test file (a third copy of the logger-mock block), so the walk pins went into the existing b4a file.
+

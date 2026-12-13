@@ -24,10 +24,39 @@
 // (waitMaxMs > 0 → waitMaxMs >= 0) is equivalent — when waitMaxMs is 0 the
 // later conjunct (resetInMs > 0 && resetInMs <= waitMaxMs) is unsatisfiable,
 // so the mutated first conjunct cannot change the outcome for any input.
+//
+// Follow-up round (the walk-main-loop rows PR #241 left OPEN; same report-id
+// convention). Pinned here:
+//   #2684 a breaker-skipped candidate is noted via noteBreakerSkip
+//   #2715/#2717 a thrown open feeds the provider breaker with the
+//         'provider_error' reason and narrates "looks wedged" only when the
+//         seam says the breaker newly opened
+//   #2725 a candidate whose open yields nothing is abandoned (signal aborted)
+//   #2767 the 429-body log line is written even without a detail
+//   #2770 a rate-limited candidate is named in the aggregate error
+//   #2781/#2855/#2933/#2952/#2989 the "trying <next>" suffix is empty for
+//         the last candidate (daily cap, plain rate limit, truncation, paid
+//         stall, soft provider error)
+//   #2804/#2808/#2810/#2847 the bounded wait-for-reset: `<=` boundary,
+//         seconds rounding, routerLog line, retry stream time
+//   #2888/#2890/#2891/#2892 the try-larger overflow cascade: failure record
+//         and the label of the recursive walk
+//   #2914/#2916/#2921/#2930 repetition_loop and truncated_length narration
+//         (incl. the no-detail "loop detected" wording) and failure records
+//
+// Not pinned (equivalent):
+//   - #2763 (`String(result.detail ?? '')` -> 'Stryker was here!'):
+//     isFreeTierDailyCapText only looks for the substring
+//     'free-models-per-day', which neither '' nor the replacement contains.
+//   - #2796 (`waitMaxMs > 0` -> true): at waitMaxMs 0 the later conjuncts
+//     `resetInMs > 0 && resetInMs <= waitMaxMs` are unsatisfiable, so the
+//     mutated first conjunct cannot change the outcome (same reduction as
+//     #2797 above).
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
 
 import { walkStubWorld } from './helpers/walk-stub-ctx.ts';
+import { routerLog } from '../src/logger.ts';
 
 vi.mock('../src/logger.ts', async (orig) => {
   const actual = await orig<typeof import('../src/logger.ts')>();
@@ -151,5 +180,244 @@ describe('driveStream: rate-limit cascade narration', () => {
 
     expect(text).toContain('a/one — rate limit/spend limit reached');
     expect(text).toContain(', trying c/two …');
+  });
+});
+
+/** Full JSON of the terminal error event(s) — the aggregate failure block. */
+function errorText(events: unknown[]): string {
+  return JSON.stringify(events.filter((e: any) => e.type === 'error'));
+}
+
+describe('walk start: skips and failed opens', () => {
+  it('notes a breaker-skipped candidate (#2684)', async () => {
+    const w = walkStubWorld({ breakerOpen: ['wp/x-1'] });
+    await w.run(['wp/x-1', 'c/two']);
+    expect(w.ctx.noteBreakerSkip).toHaveBeenCalledWith('wp/x-1');
+  });
+
+  it('feeds a thrown open to the breaker as provider_error and stays quiet when it did not open (#2715, #2717)', async () => {
+    const w = walkStubWorld({
+      ctxOverrides: {
+        tryStream: vi.fn(async (ref: string) => {
+          if (ref === 'a/one') throw new Error('Connection error');
+          return { stream: (async function* () {})() };
+        }),
+        observeProviderFailure: vi.fn(() => false),
+      },
+    });
+    const { text } = await w.run(['a/one', 'c/two']);
+    expect(w.ctx.observeProviderFailure).toHaveBeenCalledWith(
+      'a/one',
+      'provider_error',
+      'Connection error'
+    );
+    expect(text).not.toContain('looks wedged');
+  });
+
+  it('abandons the attempt of a candidate whose open yields nothing (#2725)', async () => {
+    const signals: AbortSignal[] = [];
+    const w = walkStubWorld({
+      ctxOverrides: {
+        tryStream: vi.fn(async (ref: string, _c: unknown, options: any) => {
+          if (ref === 'a/one') {
+            signals.push(options.signal);
+            return null;
+          }
+          return { stream: (async function* () {})() };
+        }),
+      },
+    });
+    await w.run(['a/one', 'c/two']);
+    expect(signals).toHaveLength(1);
+    expect(signals[0].aborted).toBe(true);
+  });
+});
+
+describe('walk: rate limit without a detail', () => {
+  it('writes the 429-body log line even when there is no body (#2767)', async () => {
+    vi.mocked(routerLog).mockClear();
+    const w = walkStubWorld({
+      results: { '*': { ok: false, reason: 'rate_limit_exceeded' } },
+    });
+    await w.run(['a/one']);
+    expect(routerLog).toHaveBeenCalledWith('[router] a/one 429 body: ');
+  });
+
+  it('names the rate-limited candidate in the aggregate error (#2770)', async () => {
+    const w = walkStubWorld({
+      results: { '*': { ok: false, reason: 'rate_limit_exceeded' } },
+    });
+    const { events } = await w.run(['a/one']);
+    expect(errorText(events)).toContain('a/one: rate_limit_exceeded');
+  });
+});
+
+describe('walk: the last candidate has no "trying" suffix', () => {
+  it('daily cap (#2781)', async () => {
+    const w = walkStubWorld({
+      results: {
+        '*': { ok: false, reason: 'rate_limit_exceeded', detail: 'free-models-per-day exhausted' },
+      },
+    });
+    const { text } = await w.run(['a/one']);
+    expect(text).toContain('free-tier daily request cap reached (all :free models)\n\n');
+  });
+
+  it('plain rate limit (#2855)', async () => {
+    const w = walkStubWorld({
+      results: {
+        '*': { ok: false, reason: 'rate_limit_exceeded', resetAtMs: Date.now() + 3_600_000 },
+      },
+    });
+    const { text } = await w.run(['a/one']);
+    expect(text).toContain('a/one — rate limit/spend limit reached\n\n');
+  });
+
+  it('truncated_length (#2933)', async () => {
+    const w = walkStubWorld({ results: { '*': { ok: false, reason: 'truncated_length' } } });
+    const { text } = await w.run(['a/one']);
+    expect(text).toContain('a/one — output truncated at max tokens (task incomplete)\n\n');
+  });
+
+  it('paid stall (#2952)', async () => {
+    const w = walkStubWorld({ results: { '*': { ok: false, reason: 'stall_timeout' } } });
+    const { text } = await w.run(['prov/paid']);
+    expect(text).toContain('prov/paid — stream stalled (likely rate limit)\n\n');
+  });
+
+  it('soft provider error without a detail (#2989)', async () => {
+    const w = walkStubWorld({ results: { '*': { ok: false, reason: 'provider_error' } } });
+    const { text } = await w.run(['a/one']);
+    expect(text).toContain('a/one — provider error\n\n');
+  });
+});
+
+describe('walk: bounded wait-for-reset', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('does not wait when the wait budget is zero', async () => {
+    // A pinned clock keeps the announced reset in the future however long
+    // the setup takes, so only the zero budget can prevent the wait.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const now = Date.now();
+    vi.setSystemTime(now);
+    const w = walkStubWorld({
+      results: {
+        'a/one': { ok: false, reason: 'rate_limit_exceeded', resetAtMs: now + 10 },
+        'c/two': { ok: true },
+      },
+      ctxOverrides: { getRateLimitWaitMaxMs: () => 0 },
+    });
+    const { text } = await w.run(['a/one', 'c/two']);
+    expect(text).not.toContain('then retrying');
+    expect(w.attempts.map((a) => a.ref)).toEqual(['a/one', 'c/two']);
+  }, 10_000);
+
+  it('waits for a reset exactly at the budget, rounds the seconds up and books the retry time (#2804, #2808, #2810, #2847)', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout'] });
+    const now = Date.now();
+    vi.setSystemTime(now);
+    vi.mocked(routerLog).mockClear();
+    let n = 0;
+    const w = walkStubWorld({
+      consume: () => {
+        n += 1;
+        return n === 1
+          ? { ok: false, reason: 'rate_limit_exceeded', resetAtMs: now + 4500 }
+          : { ok: true };
+      },
+      ctxOverrides: { getRateLimitWaitMaxMs: () => 4500 },
+    });
+    let settled = false;
+    const run = w.run(['a/one', 'c/two']).finally(() => {
+      settled = true;
+    });
+    // The announced wait is 4.5 s + 2 s grace: the walk must still be
+    // waiting just before that, and finish once it elapsed.
+    await vi.advanceTimersByTimeAsync(6_000);
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(4_000);
+    const { text } = await run;
+
+    // 4500 ms == budget: the wait happens (`<=`), 4.5 s render as 5 s.
+    expect(text).toContain('a/one — rate limited — waiting 5s, then retrying…');
+    expect(routerLog).toHaveBeenCalledWith(
+      '[router] a/one rate-limited with known near reset — waiting 5s, then retrying the same model (rate_limit_wait_max_ms=4500)'
+    );
+    expect(w.attempts.map((a) => a.ref)).toEqual(['a/one', 'a/one']);
+    // The retried stream's duration is a duration, not a timestamp sum: one
+    // sample for the retry and one for the first attempt must exist.
+    expect(w.ctx.addTurnStreamMs).toHaveBeenCalledTimes(2);
+    for (const [ms] of w.ctx.addTurnStreamMs.mock.calls) expect(ms).toBeLessThan(60_000);
+  }, 10_000);
+});
+
+describe('walk: context overflow with larger candidates', () => {
+  function overflowWorld() {
+    return walkStubWorld({
+      results: {
+        'a/one': { ok: false, reason: 'context_overflow', detail: 'too big' },
+        'c/two': { ok: true },
+      },
+    });
+  }
+
+  it('records the overflow through the seam before it tries larger models (#2888)', async () => {
+    const w = overflowWorld();
+    await w.run(['a/one', 'c/two']);
+    expect(w.ctx.recordStreamFailure).toHaveBeenCalledWith(
+      'a/one',
+      'context_overflow',
+      undefined,
+      'too big'
+    );
+  });
+
+  it('labels the recursive walk with the caller label (#2890)', async () => {
+    const w = overflowWorld();
+    const { text } = await w.run(['a/one', 'c/two'], undefined, {
+      label: 'grp',
+      groupName: 'standard',
+    });
+    expect(text).toContain('> [router] grp (context overflow → trying larger) · c/two');
+  });
+
+  it('labels the recursive walk with the group name when there is no label (#2891, #2892)', async () => {
+    const w = overflowWorld();
+    const { text } = await w.run(['a/one', 'c/two'], undefined, { groupName: 'standard' });
+    expect(text).toContain('> [router] standard (context overflow → trying larger) · c/two');
+  });
+});
+
+describe('walk: repetition loop and truncation', () => {
+  it('records a repetition loop and narrates it with its detail and the next ref (#2914, #2916, #2921)', async () => {
+    const w = walkStubWorld({
+      results: {
+        'a/one': { ok: false, reason: 'repetition_loop', detail: 'abab' },
+        'c/two': { ok: true },
+      },
+    });
+    const { text } = await w.run(['a/one', 'c/two']);
+    expect(w.ctx.recordStreamFailure).toHaveBeenCalledWith(
+      'a/one',
+      'repetition_loop',
+      undefined,
+      'abab'
+    );
+    expect(text).toContain('a/one — stuck in a repetition loop (abab), trying c/two …');
+  });
+
+  it('narrates a repetition loop without a detail as "loop detected" (#2921)', async () => {
+    const w = walkStubWorld({ results: { '*': { ok: false, reason: 'repetition_loop' } } });
+    const { text } = await w.run(['a/one']);
+    expect(text).toContain('a/one — stuck in a repetition loop (loop detected)\n\n');
+  });
+
+  it('records a truncation under its own reason (#2930)', async () => {
+    const w = walkStubWorld({
+      results: { 'a/one': { ok: false, reason: 'truncated_length' }, 'c/two': { ok: true } },
+    });
+    await w.run(['a/one', 'c/two']);
+    expect(w.ctx.recordStreamFailure).toHaveBeenCalledWith('a/one', 'truncated_length');
   });
 });
