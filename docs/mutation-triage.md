@@ -2044,3 +2044,26 @@ Plan: `docs/plans/2026-11-24-orchestrator-pin-round.md`. The 46 rows were rechec
 - Red-first evidence: all 46 ids were run against the nightly-revision tree with `scripts/mutation-recheck.ts --tests` over the two pin files; 41 were killed on the first run, #2921 (the no-detail "loop detected" wording) survived and got its own test, the other 4 are the EQUIVALENT rows above.
 - The redundancy gate stopped a new test file (a third copy of the logger-mock block), so the walk pins went into the existing b4a file.
 
+
+## Outcome of the residual round (2026-12-13): ledger-less orchestrator rows and the release-rehearsal rows
+
+Scope: the 54 re-checks of this round. 12 orchestrator mutants were checked against the report source of the 2026-12-11 nightly (11 had no row in `nightly-orch-n12.json` and were added; #2442 had a row under a different key and was updated). 42 metrics/routing mutants were checked against HEAD: the 34 undetected mutants and the 8 `Killed` build-kill rows of `metrics.ts` (ids 458, 583, 585, 596, 605, 610, 613, 621). The build-kill rows are re-checked as survivors, because a build kill no longer counts.
+
+- Orchestrator, 12 mutants: 5 killed by the existing `test/walk-empty-candidates.test.ts` (#2625, #2626, #2627, #2630, #2633); 1 REAL-KILLED by the new pin in the same file, the visible-text describe (#2632, the uppercase `[router] Routing failed:` literal); 6 EQUIVALENT (#2319, #2368, #2373, #2420, #2442, #2475).
+- Metrics, 28 mutants: 10 killed by existing suites (#221 `test/laya-chain.test.ts`, #239 `test/routing-recheck-pins.test.ts`, and the 8 build-kill rows, all by `test/metrics-lookup-fallback.test.ts`); 1 REAL-KILLED by the new pin in `test/slug-resolution.test.ts` (#0, `mapLookup` before `loadModelMap` with an empty wildcard list); 17 EQUIVALENT.
+- Routing, 14 mutants: 7 killed by the existing `test/routing-recheck-pins.test.ts` (#1047, #1232, #1233, #1234, #1249, #1250, #1251); 7 EQUIVALENT (#1016, #1304, #1696, #1787, #1806, #1896, #1937).
+
+Equivalence arguments, one per class:
+- Sentinel arrays (`["Stryker was here"]` in place of `[]`): the consumers `find`, `filter`, `includes` and `for…of` compare the element's `provider`, `id`, `ref`, `ts` or the array element itself. A string element has none of these fields, so each consumer yields the same empty result. Where the element reaches a registry lookup, the registry finds no model under that id.
+- `if (!slug) return null` → `false` (#300, #313): unresolved slugs are `null`, `undefined` or `''`, and no profile or provenance entry is keyed by one of them.
+- Empty catch blocks (#469, #522): the caller treats `undefined` and `null` alike, or the function's own `=== null` test yields the original `false`.
+- Registry guards duplicated in a caller (#520, #526): the same guard runs first in the callee, or the callee is reached only after its own guard.
+- `'gdpval'` → `''` on the default score column (#1696, #1787, #1806, #1896, #1937): both values are non-capability columns, so `calculateScore` and `rankByScore` compute the same scores.
+- `v !== null` → `true` (#1016): the mutant covers exactly the null check; the gate runs only for `min_gdpval > 0`, and `null >= min` is false for every such `min`.
+- Orchestrator: `'hintType' in classification` → `true` (#2319) and `hintType === 'model'` → `true` (#2368) act only on a `hintType` that is neither `'group'` nor `'model'`. The producers set only those two (content-classifier.ts L566, L589, L645, L675, L1065); the `'tier'` member of the type has no producer. `hintSiblings` (#2373) is assigned on every path before it is read. `!cfg.exclude` → `false` (#2475): `isExcluded` returns `false` for `rules: undefined`.
+
+Two candidate pins were checked red-first and dropped. The `HINT model` absence assertion for #2368 killed nothing, because the mutant is unreachable for the producers' values. The strict `min_gdpval` pin for #1016 killed nothing, because the mutant is equivalent.
+
+Ledger status: `nightly-orch-n12.json`, `nightly-n12.json` and `nightly-routing-n12.json` carry a verdict for every mutant re-checked here. Older ledgers (`nightly-n11.json`, `nightly-r1.json`, `nightly-r2.json`, `nightly-r4.json`) stay unchanged as history. Checked by mutator, replacement and original text across all ledgers, every undetected mutant of the 2026-12-11 nightly (orchestrator 305, metrics 73, routing 54) has at least one row. Line numbers in the older ledgers come from earlier revisions, so they are not used for matching.
+
+Still open, not covered by this round: the SUITE-KILLED rows whose killer was not re-verified (open item from 2026-12-12), and the 15 R4 EQUIVALENT rows, which have not been re-checked by a full-suite recheck (2026-11-04 memory).

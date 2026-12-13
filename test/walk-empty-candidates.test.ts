@@ -79,3 +79,16 @@ describe('walkCandidates with an empty candidate list', () => {
     );
   });
 });
+
+// The visible text of the terminal error is what the user reads in the chat:
+// it must carry the router prefix and the reason. The existing assertions
+// only see the error event's diagnostics, so the literal in
+// stream-orchestrator.ts L1177 (id 2632) survived them.
+describe('walkCandidates empty-list narration in the visible text (2632)', () => {
+  it('shows "[router] Routing failed:" followed by the reason', async () => {
+    const w = walkStubWorld({});
+    const { events } = await w.run([]);
+    const err = events.find((e: any) => e.type === 'error') as any;
+    expect(err.error.content[0].text).toContain('[router] Routing failed: no eligible candidates');
+  });
+});

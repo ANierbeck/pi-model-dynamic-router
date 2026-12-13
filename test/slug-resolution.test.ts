@@ -16,7 +16,7 @@
 // registryCost alias retry (lookupPrice) — the only production path that
 // consumes aliases.
 
-import { describe, it, expect, beforeAll } from 'vitest';
+import { describe, it, expect, beforeAll, vi } from 'vitest';
 import * as metricsModule from '../src/metrics.js';
 import type { Config } from '../src/types.js';
 
@@ -193,5 +193,16 @@ describe('resolveSlug — stage contracts', () => {
     expect(metricsModule.resolveSlug('mistral/cached-dup')).toBe('glm-5-3');
     // ...and a NON-STRING cache entry is ignored, not returned as a slug.
     expect(metricsModule.resolveSlug('mistral/cached-num')).toBeUndefined();
+  });
+});
+
+// Before loadModelMap() runs, the wildcard list is empty, so mapLookup must
+// not match anything (metrics.ts L173, id 0: the empty list mutated to a
+// one-element array makes the destructuring match every id starting with 'S').
+describe('mapLookup before the model map is loaded (id 0)', () => {
+  it('answers undefined for an id that would match a mutated wildcard', async () => {
+    vi.resetModules();
+    const fresh = await import('../src/metrics.js');
+    expect(fresh.mapLookup('Sonnet-5')).toBeUndefined();
   });
 });
