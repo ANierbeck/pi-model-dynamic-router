@@ -4,6 +4,13 @@
 
 ### Fixed
 
+- **pi-subagents children of a session on `router/dynamic` no longer fail to
+  start.** Children inherit the parent session's model string but load no
+  ambient extensions, so the virtual model was unknown to them and the launch
+  died with "Model not found" before the first prompt. The router now
+  registers itself in pi-subagents' required-child-extensions registry at
+  session start, so every native child loads the router and routes through it
+  like its parent. Sessions without pi-subagents are unaffected (fail-open).
 - **A turn with no routable model no longer hangs silently.** When every
   candidate of a group was on cooldown, blocked or unconfigured at selection
   time, the stream ended without any event and Pi waited forever. It now ends
