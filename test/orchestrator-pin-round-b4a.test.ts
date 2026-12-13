@@ -296,9 +296,14 @@ describe('walk: bounded wait-for-reset', () => {
   afterEach(() => vi.useRealTimers());
 
   it('does not wait when the wait budget is zero', async () => {
+    // A pinned clock keeps the announced reset in the future however long
+    // the setup takes, so only the zero budget can prevent the wait.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const now = Date.now();
+    vi.setSystemTime(now);
     const w = walkStubWorld({
       results: {
-        'a/one': { ok: false, reason: 'rate_limit_exceeded', resetAtMs: Date.now() + 10 },
+        'a/one': { ok: false, reason: 'rate_limit_exceeded', resetAtMs: now + 10 },
         'c/two': { ok: true },
       },
       ctxOverrides: { getRateLimitWaitMaxMs: () => 0 },
@@ -323,8 +328,15 @@ describe('walk: bounded wait-for-reset', () => {
       },
       ctxOverrides: { getRateLimitWaitMaxMs: () => 4500 },
     });
-    const run = w.run(['a/one', 'c/two']);
-    await vi.advanceTimersByTimeAsync(10_000);
+    let settled = false;
+    const run = w.run(['a/one', 'c/two']).finally(() => {
+      settled = true;
+    });
+    // The announced wait is 4.5 s + 2 s grace: the walk must still be
+    // waiting just before that, and finish once it elapsed.
+    await vi.advanceTimersByTimeAsync(6_000);
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(4_000);
     const { text } = await run;
 
     // 4500 ms == budget: the wait happens (`<=`), 4.5 s render as 5 s.
@@ -333,7 +345,9 @@ describe('walk: bounded wait-for-reset', () => {
       '[router] a/one rate-limited with known near reset — waiting 5s, then retrying the same model (rate_limit_wait_max_ms=4500)'
     );
     expect(w.attempts.map((a) => a.ref)).toEqual(['a/one', 'a/one']);
-    // The retried stream's duration is a duration, not a timestamp sum.
+    // The retried stream's duration is a duration, not a timestamp sum: one
+    // sample for the retry and one for the first attempt must exist.
+    expect(w.ctx.addTurnStreamMs).toHaveBeenCalledTimes(2);
     for (const [ms] of w.ctx.addTurnStreamMs.mock.calls) expect(ms).toBeLessThan(60_000);
   }, 10_000);
 });

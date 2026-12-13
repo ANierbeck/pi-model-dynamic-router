@@ -288,7 +288,13 @@ describe('the total cooldown collapse retry', () => {
     vi.useFakeTimers({ toFake: ['setTimeout'] });
     vi.mocked(routerLog).mockClear();
     const world = collapseWorld({ limitSecs: 1, waitMaxMs: 5_000 });
-    const run = world.run(['wp/x-1', 'wq/y-1']);
+    let settled = false;
+    const run = world.run(['wp/x-1', 'wq/y-1']).finally(() => {
+      settled = true;
+    });
+    // 1 s cooldown + 2 s grace: still waiting before that, done after it.
+    await vi.advanceTimersByTimeAsync(2_500);
+    expect(settled).toBe(false);
     await vi.advanceTimersByTimeAsync(10_000);
     await run;
     expect(routerLog).toHaveBeenCalledWith(
@@ -346,6 +352,9 @@ describe('the total cooldown collapse retry', () => {
     const world = collapseWorld({});
     await world.run(['wp/x-1', 'wq/y-1']);
     expect(world.ctx.releaseLocalSlot).toHaveBeenCalledWith('wp/x-1');
+    // Both candidates were pre-skipped, so the retry is the only stream: its
+    // sample must exist.
+    expect(world.ctx.addTurnStreamMs).toHaveBeenCalledTimes(1);
     for (const [ms] of world.ctx.addTurnStreamMs.mock.calls) expect(ms).toBeLessThan(60_000);
   });
 });
