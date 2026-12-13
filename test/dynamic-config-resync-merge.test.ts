@@ -82,6 +82,8 @@ describe('resyncDynamicFromStatic', () => {
     // cfg, provider-breaker.ts); without a RESYNC_KEYS entry a stale dynamic
     // file kept it out of live routing — the same shadowing bug class as
     // best_quality_window above.
+    // Red-first (AGENTS §4, commit 8cb38df): against main without the entry,
+    // this test failed with "expected undefined to deeply equal {...}".
     const cfg = {
       ...staticCfg,
       provider_breaker: {

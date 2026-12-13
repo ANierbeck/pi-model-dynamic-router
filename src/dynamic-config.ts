@@ -505,8 +505,9 @@ export const DYNAMIC_CONFIG_RESYNC_KEYS = [
   // tuning fragment is user intent and resolveBreakerTuning reads it from
   // the LIVE cfg — without the re-sync a dynamic file generated before the
   // fragment was set kept it out of live routing. Only the tuning is
-  // re-synced; the breaker's runtime STATE lives in the cache
-  // (provider_breaker / provider_breaker_stats), which VOLATILE_KEYS handles.
+  // re-synced; the open-breaker state (provider_breaker) is volatile per
+  // VOLATILE_KEYS, while provider_breaker_stats is persisted telemetry —
+  // neither is touched by the resync, which only writes the tuning fragment.
   'provider_breaker',
 ] as const satisfies readonly (keyof Config)[];
 

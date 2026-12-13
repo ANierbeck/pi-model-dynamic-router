@@ -6,6 +6,9 @@
 // corrupted the classifier input, and the same tokens in the context block
 // (previous user message / assistant snippet are user-controlled too) corrupted
 // the block. The fix uses function replacements, which are always literal.
+// Red-first (AGENTS §4, commit 8cb38df): run against the unfixed main, both
+// tests failed with "expected ... to contain '$&...'" — the expanded match
+// fragment stood in place of the literal token.
 
 import { describe, it, expect } from 'vitest';
 
