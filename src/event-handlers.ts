@@ -15,6 +15,11 @@ import { costTracker } from './cost-tracker.ts';
 import { handleReadDelegation } from './delegation.ts';
 import { runAsSubCall } from './subcall-scope.ts';
 import { setProjectLogDir, debugLog, routerLog, warnLog } from './logger.ts';
+import {
+  disposeRouterRequiredChildExtension,
+  registerRouterAsRequiredChildExtension,
+  routerExtensionEntryPath,
+} from './required-child-extensions.ts';
 import { branchThinkingLevel, groupSelectionToMigrate } from './legacy-session-restore.ts';
 import {
   VIRTUAL_PROVIDER,
@@ -299,6 +304,14 @@ export function createEventHandlers(rt: EventHandlerDeps): void {
       rt.escalation.reset();
 
       rt.registerGroupModels(ctx);
+      // pi-subagents children inherit this session's model string, and with
+      // router/dynamic that model only exists where THIS extension is loaded
+      // (children load no ambient extensions). Register as a required child
+      // extension so every native child loads the router too — fail-open
+      // (docs/plans/2026-12-13-subagent-required-child-extension.md).
+      if (registerRouterAsRequiredChildExtension(sessionIdOf(ctx), routerExtensionEntryPath())) {
+        routerLog('registered as a required child extension for pi-subagents children');
+      }
       // Returned below: Pi awaits session_start, so a prompt sent right after
       // the start already reaches the restored group.
       const restoring = restoreVirtualSelection(rt, ctx, rt.pins, pendingRestore);
@@ -706,6 +719,12 @@ export function createEventHandlers(rt: EventHandlerDeps): void {
   );
   rt.pi.on(
     'session_shutdown',
-    inSessionOf(() => rt.saveCache())
+    inSessionOf((_ev, ctx) => {
+      // Drop our required-child-extension entry with the session, so the
+      // registration never outlives it
+      // (docs/plans/2026-12-13-subagent-required-child-extension.md).
+      disposeRouterRequiredChildExtension(sessionIdOf(ctx));
+      rt.saveCache();
+    })
   );
 }

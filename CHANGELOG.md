@@ -4,6 +4,22 @@
 
 ### Fixed
 
+- **pi-subagents children of a session on `router/dynamic` no longer fail to
+  start.** Children inherit the parent session's model string but load no
+  ambient extensions, so the virtual model was unknown to them and the launch
+  died with "Model not found" before the first prompt. The router now
+  registers itself in pi-subagents' required-child-extensions registry at
+  session start, so every native child loads the router and routes through it
+  like its parent. Sessions without pi-subagents are unaffected (fail-open).
+  The registration appends to a snapshot another extension already wrote for
+  the session instead of replacing it.
+- **`bulk_read` no longer reads credential stores or key material.** The tool
+  reads with raw `fs` and sends content to a model, bypassing Pi's permission
+  checks — now reachable from pi-subagents child sessions too, where a
+  prompt-injected task could have had host secrets shipped to a model. Paths
+  such as `~/.ssh/*`, `~/.aws/*`, `~/.kube/*`, `auth.json`, `.env*`, `*.pem`,
+  `*.key`, `*.p12`, `.netrc`, `.npmrc` and `.git-credentials` are refused with a
+  note; the permission-gated `read` tool is the path for them.
 - **A turn with no routable model no longer hangs silently.** When every
   candidate of a group was on cooldown, blocked or unconfigured at selection
   time, the stream ended without any event and Pi waited forever. It now ends
