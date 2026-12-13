@@ -1,6 +1,6 @@
 # Orchestrator pin round: the 210 OPEN mutants of N12
 
-**Status:** in progress — 2026-11-24; batches 1–3 done 2026-12-12 (38 + 27 rows; the pre-round suite already kills 40 open rows, see the triage entry); 3 of the 210 (#2002, #2774, #2777 of the 2026-12-11 nightly) were killed on 2026-12-12 by `2026-12-12-orchestrator-false-kills.md`, 113 open. Follows from
+**Status:** in progress — 2026-12-13; batches 1–3 are done (2026-12-12). Of the 113 rows left after batch 3, 67 are decided (64 REAL-KILLED, 3 EQUIVALENT) and 46 are OPEN again: the first version of this round copied verdicts onto the wrong ledger rows (ledger ids are not report ids), see `docs/mutation-triage.md`, "Correction". 3 of the 210 (#2002, #2774, #2777 of the 2026-12-11 nightly) were killed on 2026-12-12 by `2026-12-12-orchestrator-false-kills.md`. Follows from
 `2026-11-24-orchestrator-mutation-ledger.md` (its step 4: many real gaps
 get their own plan).
 
@@ -48,18 +48,17 @@ calls, a stream that honours abort signals, and a breaker-probe walk with
 
 ## Open decisions
 
-1. **Timing.** Run this round before or after the 2.0.0 release path? It
-   adds tests only, no production change.
-2. **Thin reachability.** Some condition mutants differ only with empty
-   candidate or error lists, which slice 2 (mutant 871) could not build.
-   Ledger them as equivalent-in-reachable-states with a reason, or invest
-   in a fixture?
+None open. Resolved with the first version of the round:
+
+1. **Timing.** The round ran after the 2.0.0 and 2.0.1 releases; it adds tests only, no production change.
+2. **Thin reachability.** Mutants that differ only for empty candidate or error lists are ledgered as equivalent-in-reachable-states with the span argument as the reason; no fixture was built.
 
 ## Steps
 
 - [x] helpers, class helpers, `driveStream` and siblings (16 rows; the plan's original count of 18 was not reconciled with the ledger)
 - [x] cascade, overflow, final error (22)
 - [x] `openGroupStream` (27)
-- [ ] cooldown collapse (35)
-- [ ] breaker probe (42)
-- [ ] walk main loop (66)
+- [x] cooldown collapse, final error, helpers (batch 6; 26 rows)
+- [x] breaker probe (batch 5; 25 rows)
+- [x] walk main loop, probe, collapse: first pass (batches 4a/4b/5/6 + b4c; 113 rows) — verdicts corrected 2026-12-13 to 67 decided / 46 OPEN
+- [ ] follow-up pass: pin the 46 rows still OPEN (their report ids are in the ledger `why`; rows are aligned by mutator, replacement and original text, never by the ledger `id`)

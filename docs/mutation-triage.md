@@ -2015,3 +2015,22 @@ Notes:
 - The EQUIVALENT rulings rely on the silent-skip fix on `main` (`ba3dace`): every walk-loop `continue` now pushes an error, so the tail never runs with an empty `allErrors`.
 - **Batch 3 (`openGroupStream`; 27 rows = 11 + 12 + 4)**: 11 rows were killed by the existing suite at the BASE recheck (`hint-correction-prev-turn`, `tool-follow-up-group`) and are recorded as killed. 12 rows are killed by the batch-3 run of `test/orchestrator-pin-round-b3.test.ts` together with `test/hint-correction-prev-turn.test.ts`, which the run does not separate; the hint file gained one new case (a group HINT naming the served group writes no correction) and one added assertion (the exact previous-turn id). 4 are EQUIVALENT (#2309 `tier` hints are never built; #2391 `hintTargetMatches` already matches `ref === target`; #2440/#2442 the sibling check's `includes('/')` guard only matters for a bare name, which never equals a ref).
 - **Existing-suite kills**: a recheck of all 201 candidate ids against the pre-round suite (the ten existing orchestrator and hint test files) killed 40 of the still-OPEN rows. They are recorded as killed with the file that kills them, so the remaining regions have fewer rows left than the plan lists (113 OPEN after batch 3).
+
+## Outcome of the orchestrator pin round, batches 4–6 + residuals (2026-12-13)
+
+Plan: `docs/plans/2026-11-24-orchestrator-pin-round.md`. Of the 113 OPEN rows that remained after batch 3, **67 are decided** in `docs/mutation-data/nightly-orch-n12.json` (64 REAL-KILLED, 3 EQUIVALENT) and **46 stay OPEN** for a follow-up round. The ledger now totals 196 REAL-KILLED, 43 EQUIVALENT, 8 SUITE-KILLED, 46 OPEN of 293.
+
+**Correction (found in the PR #241 review, same day).** The first version of this entry claimed all 113 rows decided. It was wrong: the ledger's `id` column is NOT the 2026-12-11 nightly report's mutant id (the ledger comes from an earlier numbering; only 79 of 293 ids coincide). The batch slices and the recheck runs used the 113 ledger ids as report ids, so they pinned and rechecked 113 *different* mutants (25 coincided), and the ledger update copied their verdicts onto the wrong rows. The earlier rounds were not affected: they recorded the nightly id in each row's `why` (151 of 154 checked rows agree with the alignment below). Repair:
+
+- The 293 ledger rows were aligned to the 293 undetected report mutants by (mutator, replacement, original text) in source order (one-to-one, no leftovers on the ledger side).
+- The 113 rows of this round were rechecked against the full suite under their *correct* report ids (the unmutated tree is the nightly revision, which differs from `main` by the three silent-skip-fix lines; the one test that needs the fix is skipped there, and no mutant targets those lines). 56 were killed, 57 survived.
+- Sourcery's review of the PR flagged the same symptom row by row (e.g. #3084–#3086 marked EQUIVALENT although their message/arithmetic mutants are detected, #2801 marked killed although `null` versus `undefined` is unobservable).
+- New pins for what the review found: forced-probe name and delay boundary, the failing forced-probe open, the two remaining soft-failure labels (`no response within timeout`, `empty response from model`). They kill 8 of the survivors.
+- Three survivors are EQUIVALENT: ledger #2951 (the paid branch's provider-error label has a no-detail arm that is unreachable: a provider_error reaches the paid branch only when `result.detail` matched 429/402 or rate-limit wording), ledger #2784 (`waitMaxMs > 0` to `>= 0`: with `waitMaxMs === 0` the later conjunct `resetInMs > 0 && resetInMs <= waitMaxMs` is unsatisfiable) and #2801 (the retry open's `.catch(() => null)` to `undefined`: `retryTarget` is only read for truthiness).
+- The 46 rows left OPEN each carry their report id in `why` (`2026-12-11 nightly id #N`), so the follow-up round starts from the right mutants. They sit in the walk start and wait-for-reset block (L1234–1408), the retry/cascade labels (L1449–1613) and the probe/collapse tail (L1772–1943).
+
+Notes:
+
+- Rows killed: the killer file is the confirmed full-suite killer of the recheck run (`/tmp` artifacts are not kept; re-run with `scripts/mutation-recheck.ts` and the report ids in `why`).
+- The nightly-revision tree is not `main` HEAD; kills transfer because no mutant of this round targets the three differing lines.
+- Suite after the round: see the ratchet line in `AGENTS.md`. New test files: `test/orchestrator-pin-round-b4a.test.ts`, `-b4b`, `-b5`, `-b6`, `-b4c`.
