@@ -285,12 +285,50 @@ interface BulkReadOutcome {
   usage?: Usage;
 }
 
+/**
+ * Paths bulk_read refuses to read: credential stores and key material.
+ *
+ * bulk_read reads with raw `fs` and ships the content to a model, bypassing
+ * Pi's permission system. Since the router registers itself as a
+ * pi-subagents required child extension (2026-12-13), the tool is reachable
+ * from child sessions too — and pi-subagents filters only BUILTIN tools
+ * against a child's allowlist, so a prompt-injected child task could have
+ * host secrets read and sent to a model (review 2026-12-13, Sourcery High
+ * finding on PR #245). The permission-gated `read` tool stays the sanctioned
+ * path for these files.
+ */
+export function isCredentialPath(path: string): boolean {
+  const p = path.replace(/\\/g, '/').toLowerCase();
+  const base = p.slice(p.lastIndexOf('/') + 1);
+  if (base === '' || base === '.') return false;
+  // `.env` and its variants carry secrets; a doc or example file does not.
+  if (base.startsWith('.env')) return !/\.(md|txt|example|sample|template)$/.test(base);
+  if (
+    /^(id_rsa|id_dsa|id_ecdsa|id_ed25519|\.netrc|\.pgpass|\.git-credentials|\.npmrc|\.pypirc|\.htpasswd|\.docker\/config\.json)$/.test(
+      base
+    )
+  ) {
+    return true;
+  }
+  if (/\.(pem|key|p12|pfx|keystore|jks)$/.test(base)) return true;
+  if (/(^|\/)\.(ssh|aws|gnupg|kube|password-store)\//.test(p)) return true;
+  return /(^|\/)\.pi\//.test(p) && /(^|\/)auth\.json$/.test(p);
+}
+
 /** Reads the requested files from disk, honoring the max_raw_chars cap. */
-function loadFiles(paths: string[], maxRawChars: number): BulkReadFile[] {
+function loadFiles(
+  paths: string[],
+  maxRawChars: number
+): { files: BulkReadFile[]; refused: string[] } {
   const files: BulkReadFile[] = [];
+  const refused: string[] = [];
   let budget = maxRawChars;
   let truncated = false;
   for (const p of paths) {
+    if (isCredentialPath(p)) {
+      refused.push(p);
+      continue;
+    }
     let text: string;
     try {
       text = fs.readFileSync(p, 'utf8');
@@ -321,7 +359,7 @@ function loadFiles(paths: string[], maxRawChars: number): BulkReadFile[] {
         'truncated. Files listed after the cut were not read — say so if asked about them.',
     });
   }
-  return files;
+  return { files, refused };
 }
 
 /**
@@ -346,7 +384,24 @@ export async function executeBulkRead(
   if (!question) throw new Error('bulk_read: a question is required');
   if (paths.length === 0) throw new Error('bulk_read: at least one readable file path is required');
 
-  const files = loadFiles(paths, settings.max_raw_chars);
+  const { files, refused } = loadFiles(paths, settings.max_raw_chars);
+  let refusalNote = '';
+  if (refused.length > 0) {
+    const list = refused.map((p) => `"${p}"`).join(', ');
+    if (files.length === 0) {
+      throw new Error(
+        `bulk_read: refusing to read credential-like path(s) ${list} — they look like ` +
+          `credential stores or key material, and bulk_read bypasses Pi's permission checks. ` +
+          `Use the read tool (permission-gated) for them.`
+      );
+    }
+    // The answer covers the readable files only — say so, or the model reads
+    // a partial answer as a complete one.
+    refusalNote =
+      `\n\n(bulk_read skipped credential-like path(s) ${list} — ` +
+      `it does not read credential stores or key material; use the read tool for them.)`;
+    log?.(`[bulk_read] refused credential-like path(s): ${list}`);
+  }
   if (files.length === 0) throw new Error('bulk_read: no files could be read');
 
   // Resolve the delegation group through Pi's public registry API — the
@@ -402,7 +457,7 @@ export async function executeBulkRead(
     `[bulk_read] answered "${question.slice(0, 60)}" from ${paths.length} file(s), ` +
       `answer ${answer.length} chars via ${settings.group}`
   );
-  const outcome: BulkReadOutcome = { content: [{ type: 'text', text: answer }] };
+  const outcome: BulkReadOutcome = { content: [{ type: 'text', text: answer + refusalNote }] };
   if (usage) outcome.usage = usage;
   return outcome;
 }

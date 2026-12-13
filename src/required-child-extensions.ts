@@ -15,12 +15,18 @@
  * cannot import that package (not a dependency, and unresolvable from the
  * shipped bundle), so this module replicates the v1 contract directly
  * (validated against the pi-subagents bundle, chunk-YARY7JWU.js,
- * 2026-12-13): one registration per session, a frozen snapshot of frozen
- * entries with exactly `id` and `path`, id matching
- * /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/, path canonicalized via realpath and
- * verified to be a file, session id trimmed, non-empty, <=256 chars, no NUL.
+ * 2026-12-13): a frozen snapshot of frozen entries with exactly `id` and
+ * `path`, id matching /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/, path canonicalized
+ * via realpath and verified to be a file, session id trimmed, non-empty,
+ * <=256 chars, no NUL, at most 32 entries per session.
  * `requireForAllRunners` is deliberately omitted — external CLI runners keep
  * their current behaviour.
+ *
+ * A session's snapshot may already hold entries from another extension (or
+ * from InProcess hosts). The router APPENDS its entry to that snapshot and
+ * leaves the existing entries untouched, so no other extension is dropped and
+ * children still get the router (review 2026-12-13, Sourcery Medium finding:
+ * an early return left children without `router/dynamic`).
  *
  * Everything here is fail-open: without pi-subagents the store is an unused
  * global, and a malformed or future-incompatible store is reported once and
@@ -35,6 +41,8 @@ import { warnLog } from './logger.ts';
 const REGISTRY_KEY = Symbol.for('pi-subagents.required-child-extensions.v1');
 /** The extension's identity in the registry: the npm package name. */
 export const ROUTER_EXTENSION_ID = 'pi-model-dynamic-router';
+/** The host's per-session cap on required child extensions. */
+const MAX_EXTENSIONS_PER_SESSION = 32;
 
 /** The frozen snapshot shape the launcher expects per session. */
 interface RequiredChildStore {
@@ -42,7 +50,13 @@ interface RequiredChildStore {
   bySession: Map<string, readonly unknown[]>;
 }
 
-let warnedMalformedStore = false;
+const warned = new Set<string>();
+
+function warnOnce(key: string, message: string): void {
+  if (warned.has(key)) return;
+  warned.add(key);
+  warnLog(message);
+}
 
 /**
  * The extension entry pi loads (`package.json` main), i.e. this very bundle:
@@ -77,24 +91,36 @@ function storeOf(): RequiredChildStore | undefined {
   ) {
     return existing as RequiredChildStore;
   }
-  if (!warnedMalformedStore) {
-    warnedMalformedStore = true;
-    warnLog(
-      'pi-subagents required-child-extensions registry has an unsupported shape; skipping child registration'
-    );
-  }
+  warnOnce(
+    'malformed-store',
+    'pi-subagents required-child-extensions registry has an unsupported shape; skipping child registration'
+  );
   return undefined;
 }
 
-/** The snapshots this process wrote, by session id — dispose only removes ours. */
-const ours = new Map<string, readonly unknown[]>();
+/** One frozen entry in a session's snapshot. */
+interface RequiredChildEntry {
+  readonly id: string;
+  readonly path: string;
+}
+
+/** The entries this process wrote, by session id — dispose removes only those. */
+const ours = new Map<string, RequiredChildEntry>();
+
+function isOurEntry(candidate: unknown, entryPath?: string): candidate is RequiredChildEntry {
+  if (typeof candidate !== 'object' || candidate === null) return false;
+  const e = candidate as { id?: unknown; path?: unknown };
+  if (e.id !== ROUTER_EXTENSION_ID || typeof e.path !== 'string') return false;
+  return entryPath === undefined || e.path === entryPath;
+}
 
 /**
  * Register this extension as a required child extension for the session, so
  * every native pi-subagents child of it loads the router and can resolve
- * `router/dynamic`. No-op (false) without a session id or entry path, when a
- * registration already exists for the session, or when the global registry is
- * malformed.
+ * `router/dynamic`. Appends to a snapshot another extension already
+ * registered for the session. No-op (false) without a session id or entry
+ * path, when our entry is already registered, at the host's entry cap, or
+ * when the global registry is malformed.
  */
 export function registerRouterAsRequiredChildExtension(
   sessionId: string | undefined,
@@ -106,26 +132,60 @@ export function registerRouterAsRequiredChildExtension(
   if (typeof entryPath !== 'string' || !entryPath) return false;
   const store = storeOf();
   if (!store) return false;
-  if (store.bySession.has(trimmed)) return false; // already registered — never replace
-  const snapshot = Object.freeze([Object.freeze({ id: ROUTER_EXTENSION_ID, path: entryPath })]);
-  store.bySession.set(trimmed, snapshot);
-  ours.set(trimmed, snapshot);
+
+  const existing = store.bySession.get(trimmed);
+  if (existing === undefined) {
+    const entry = Object.freeze({ id: ROUTER_EXTENSION_ID, path: entryPath });
+    store.bySession.set(trimmed, Object.freeze([entry]));
+    ours.set(trimmed, entry);
+    return true;
+  }
+  if (!Array.isArray(existing)) {
+    warnOnce(
+      `non-array-snapshot:${trimmed}`,
+      `pi-subagents required-child-extensions snapshot for session "${trimmed}" is not an array; skipping registration`
+    );
+    return false;
+  }
+  // `Array.isArray` narrows to `any[]`; type the snapshot so the spread and
+  // the entry lookup stay checked (lint gate: no unsafe any).
+  const entries: readonly unknown[] = existing;
+  const already = entries.find((e) => isOurEntry(e, entryPath));
+  if (already !== undefined && isOurEntry(already, entryPath)) {
+    ours.set(trimmed, already); // re-fired session_start: nothing to add
+    return false;
+  }
+  if (entries.length >= MAX_EXTENSIONS_PER_SESSION) {
+    warnOnce(
+      'entry-cap',
+      `pi-subagents required-child-extensions snapshot holds ${MAX_EXTENSIONS_PER_SESSION} entries; skipping registration`
+    );
+    return false;
+  }
+  const entry = Object.freeze({ id: ROUTER_EXTENSION_ID, path: entryPath });
+  store.bySession.set(trimmed, Object.freeze([...entries, entry]));
+  ours.set(trimmed, entry);
   return true;
 }
 
 /**
- * Drop this session's registration (session_shutdown). A snapshot another
- * host registered over ours stays untouched.
+ * Drop this session's registration (session_shutdown), removing only the
+ * router's entry: entries another extension registered stay in place, and a
+ * snapshot a host replaced wholesale is left untouched.
  */
 export function disposeRouterRequiredChildExtension(sessionId: string | undefined): void {
   if (typeof sessionId !== 'string') return;
   const trimmed = sessionId.trim();
-  const snapshot = ours.get(trimmed);
-  if (snapshot === undefined) return;
+  const entry = ours.get(trimmed);
+  if (entry === undefined) return;
   ours.delete(trimmed);
   const store = (globalThis as Record<symbol, unknown>)[REGISTRY_KEY] as
     | RequiredChildStore
     | undefined;
   if (store?.version !== 1 || !(store.bySession instanceof Map)) return;
-  if (store.bySession.get(trimmed) === snapshot) store.bySession.delete(trimmed);
+  const current = store.bySession.get(trimmed);
+  if (!Array.isArray(current) || !current.includes(entry)) return;
+  const rest = current.filter((e) => e !== entry);
+  if (rest.length === 0) store.bySession.delete(trimmed);
+  else store.bySession.set(trimmed, Object.freeze(rest));
 }

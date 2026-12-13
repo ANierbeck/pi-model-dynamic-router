@@ -128,7 +128,8 @@
   passing / 3 skipped) + the orchestrator pin round batches 1–6 first pass
   + the PR #241 review pins and ledger repair + the pin-round follow-up
   (4023 passing / 3 skipped) + the subagent required-child-extension fix
-  (4035 passing / 3 skipped);
+  incl. its Sourcery review round (snapshot merge, bulk_read credential guard;
+  4042 passing / 3 skipped);
   do not lower the
   bar to a count).
   Don't lower the `coverage.thresholds` in `vitest.config.ts` to unblock a

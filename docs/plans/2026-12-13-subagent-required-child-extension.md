@@ -35,6 +35,35 @@ through the router like their parent (classifier cost per child turn —
 accepted by the owner with Option A over a user-layer
 `subagents.defaultModel`, which would freeze children to one model).
 
+**Steps:**
+
+- [x] Replicate the pi-subagents v1 registry contract in `src/required-child-extensions.ts`
+- [x] Register at `session_start`, dispose at `session_shutdown` (`src/event-handlers.ts`)
+- [x] Regression tests for the contract and the wiring, red-first in two stages
+- [x] Review round (Sourcery, PR #245): append to an existing snapshot instead of skipping, credential guard for `bulk_read`, minimum launcher version documented
+- [ ] Live check: a pi-subagents child of a `router/dynamic` session resolves the model (needs a real launch, owner-side)
+
+**Review round 2026-12-13 (Sourcery, PR #245):**
+
+- *High, "child agents can expose host files"* — fixed. `bulk_read` reads with raw
+  `fs` and ships content to a model, and pi-subagents filters only BUILTIN tools
+  against a child's allowlist, so the required-child registration made that path
+  reachable from child sessions. `isCredentialPath` now refuses credential
+  stores and key material (`.ssh`, `.aws`, `.kube`, `auth.json`, `.env*`,
+  `*.pem`/`*.key`/`*.p12`, `.netrc`, `.npmrc`, `.git-credentials`) and says so in
+  the answer; the permission-gated `read` tool is the path for those files.
+  Residual, by design: any non-credential file stays readable through `bulk_read`
+  — that is the tool's purpose, in the parent and in the child alike.
+- *Medium, "children cannot load router"* — fixed. The router appends its entry
+  to a session's existing snapshot instead of returning early; another
+  extension's entries stay untouched, and dispose strips only ours.
+- *Medium, "older launchers ignore registration"* — documented, not fixable in
+  code: the router cannot detect the launcher version. A launcher that predates
+  the v1 registry consumer ignores the entry silently; a launcher whose
+  capability ceiling denies extensions fails loudly ("denies extensions but this
+  host requires …"). Minimum: pi-subagents 0.90.0, the installed version that
+  ships the v1 registry.
+
 **Open decisions:** none. The owner picked Option A on 2026-12-13.
 `requireForAllRunners` stays off (documented design choice above — with it,
 external-runner launches would be rejected outright instead of keeping
