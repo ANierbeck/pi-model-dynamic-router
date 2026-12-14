@@ -1,6 +1,6 @@
 # Subagent required-child-extension registration
 
-**Status:** approved (owner decision 2026-12-13: Option A) — in progress since 2026-12-13.
+**Status:** done (2026-12-14) — merged as PR #245; live check passed (see Steps).
 
 **Problem:** Foreground children of pi-subagents inherit the parent session's
 model string. A session running on `router/dynamic` — the virtual model this
@@ -41,7 +41,7 @@ accepted by the owner with Option A over a user-layer
 - [x] Register at `session_start`, dispose at `session_shutdown` (`src/event-handlers.ts`)
 - [x] Regression tests for the contract and the wiring, red-first in two stages
 - [x] Review round (Sourcery, PR #245): append to an existing snapshot instead of skipping, credential guard for `bulk_read`, minimum launcher version documented
-- [ ] Live check: a pi-subagents child of a `router/dynamic` session resolves the model (needs a real launch, owner-side)
+- [x] Live check 2026-12-14 (pi-subagents 0.90.0, after reload): a foreground `scout` child of a `router/dynamic` session ran as `router/dynamic:low`, its launch metadata lists `required: ["pi-model-dynamic-router"]` with two effective extensions (was one), and it routed via `claude-bridge/claude-sonnet-5-5` (3 turns, exit 0)
 
 **Review round 2026-12-13 (Sourcery, PR #245):**
 
