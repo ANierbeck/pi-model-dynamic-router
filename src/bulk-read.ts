@@ -304,14 +304,23 @@ export function isCredentialPath(path: string): boolean {
   // `.env` and its variants carry secrets; a doc or example file does not.
   if (base.startsWith('.env')) return !/\.(md|txt|example|sample|template)$/.test(base);
   if (
-    /^(id_rsa|id_dsa|id_ecdsa|id_ed25519|\.netrc|\.pgpass|\.git-credentials|\.npmrc|\.pypirc|\.htpasswd|\.docker\/config\.json)$/.test(
+    /^(id_rsa|id_dsa|id_ecdsa|id_ed25519|\.netrc|\.pgpass|\.git-credentials|\.npmrc|\.pypirc|\.htpasswd)$/.test(
       base
     )
   ) {
     return true;
   }
   if (/\.(pem|key|p12|pfx|keystore|jks)$/.test(base)) return true;
-  if (/(^|\/)\.(ssh|aws|gnupg|kube|password-store)\//.test(p)) return true;
+  if (/(^|\/)\.(ssh|aws|gnupg|kube|password-store|azure)\//.test(p)) return true;
+  // Credential stores that live at a fixed path below the home dir — the
+  // base-name regex above cannot see them (a base never contains a slash).
+  if (
+    /(^|\/)\.docker\/config\.json$|(^|\/)\.config\/(gcloud\/application_default_credentials\.json|gh\/hosts\.ya?ml)$/.test(
+      p
+    )
+  ) {
+    return true;
+  }
   return /(^|\/)\.pi\//.test(p) && /(^|\/)auth\.json$/.test(p);
 }
 
