@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [2.0.2] — 2026-12-14 — Subagent children on `router/dynamic` start again, `bulk_read` credential guard, silent-hang fixes
+
+Bugfix-only patch. Released with the owner's explicit approval ("release
+2.0.2", 2026-12-14) after a fresh code-review round over v2.0.1..main came
+back clean (no Critical, no Important open); published from the release tag
+only (AGENTS.md §1).
+
 ### Fixed
 
 - **pi-subagents children of a session on `router/dynamic` no longer fail to
