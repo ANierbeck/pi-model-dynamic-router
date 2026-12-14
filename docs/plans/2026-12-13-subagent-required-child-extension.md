@@ -73,11 +73,13 @@ their current behaviour).
 at ~/.pi/agent/npm/node_modules/pi-subagents — chunk-YARY7JWU.js
 (registry/snapshot contract) and the child-launch path, read 2026-12-13;
 pi host 1.10.0 docs/extensions.md (session_start/session_shutdown events).
-Not checked: the child process actually loading dist/index.js end-to-end —
-that requires a live pi-subagents launch; the plan relies on the registry
-contract plus the fact that the child loads the same extension file the
-user configured. The wiring is covered by the intercom-verified manual
-observation once shipped.
+Live check 2026-12-14 (main `2fc5a35`, after reload, pi-subagents 0.90.0): a
+foreground `scout` child of a `router/dynamic` session loaded the router and
+resolved the virtual model (launch metadata: `router/dynamic:low`,
+`required: ["pi-model-dynamic-router"]`, two effective extensions, exit 0).
+Not checked: pi-subagents versions other than 0.90.0, and external CLI runners
+(`requireForAllRunners` is deliberately not set, so they keep their previous
+behaviour).
 
 **Tests (red-first, AGENTS.md §4):** `test/required-child-extensions.test.ts`
 pins the replicated v1 contract (store creation, frozen snapshot shape,
