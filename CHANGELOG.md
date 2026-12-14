@@ -19,7 +19,9 @@
   prompt-injected task could have had host secrets shipped to a model. Paths
   such as `~/.ssh/*`, `~/.aws/*`, `~/.kube/*`, `auth.json`, `.env*`, `*.pem`,
   `*.key`, `*.p12`, `.netrc`, `.npmrc` and `.git-credentials` are refused with a
-  note; the permission-gated `read` tool is the path for them.
+  note, as are the fixed-path stores `~/.docker/config.json`, gcloud ADC
+  (`application_default_credentials.json`), `gh` `hosts.yml`/`hosts.yaml` and
+  `~/.azure/*`; the permission-gated `read` tool is the path for them.
 - **A turn with no routable model no longer hangs silently.** When every
   candidate of a group was on cooldown, blocked or unconfigured at selection
   time, the stream ended without any event and Pi waited forever. It now ends

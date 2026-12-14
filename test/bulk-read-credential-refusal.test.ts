@@ -42,6 +42,10 @@ describe('isCredentialPath', () => {
       '/home/u/.npmrc',
       '/home/u/.git-credentials',
       'C:\\Users\\u\\.ssh\\id_ed25519',
+      '/home/u/.docker/config.json',
+      '/home/u/.config/gcloud/application_default_credentials.json',
+      '/home/u/.config/gh/hosts.yml',
+      '/home/u/.azure/msal_token_cache.json',
     ];
     for (const p of flagged) expect(isCredentialPath(p), p).toBe(true);
   });
