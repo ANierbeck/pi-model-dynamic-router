@@ -371,3 +371,39 @@
   writer per worktree.
 - The plan that measures this and decides how far delegation goes is
   `docs/plans/2026-11-21-long-turn-model-use.md`.
+
+## 14. Development workflow: pi-superpowers skills are the default
+
+The pi-superpowers skills (paths in the session's skill listing; they are not
+in this repo's own `skills/` directory) are the default workflow. **Where a
+skill conflicts with this file, this file wins.**
+
+**Skill-first rule.** Pi lists only each skill's name and description; the
+model decides on its own whether to read the `SKILL.md`, and in practice often
+does not. Loading is therefore not left to judgement here:
+
+- At the start of a task, and again at every phase change, look the phase up
+  in the table below and **read that skill's `SKILL.md` before acting** (the
+  path is in the session's skill listing; `/skill:<name>` forces it). Do not
+  work from a memory of what a skill says.
+- Prefer the skill's process over an ad-hoc one. A small task is not a reason
+  to skip it: `verification-before-completion` applies to a one-line fix too.
+- The report names the skills that were read, the way it names red evidence
+  (§4). A phase done without its skill is stated as such, with the reason.
+- A skill that is not installed is not a blocker. Follow the rule this file
+  already carries for that phase (§1, §4, §8, §11, §12).
+
+| Phase | Skill | How it is used here |
+|-------|-------|---------------------|
+| New feature / behaviour change | `brainstorming` | One question at a time; the result is a design in `docs/plans/` (§11) and, for architecture choices, a Proposed ADR (§12). No code before the owner approved the design. |
+| Plan | `writing-plans` | Saved as `docs/plans/YYYY-MM-DD-<topic>.md`, one problem per plan (§11), committed before execution. |
+| Isolate | `using-git-worktrees` | Project-local `.worktrees/<branch>` (already in `.gitignore`). Baseline gates must be green before the first task. |
+| Execute | `subagent-driven-development` | Mechanical steps go to a cheaper worker (§13); spec and code-quality review go to the builtin `reviewer`. One writer per worktree. |
+| Execute in parallel | `dispatching-parallel-agents` | Only for tasks with no shared files and no ordering, each in its own worktree. |
+| Every code change | `test-driven-development` | §4 red-first; the report names the red evidence. When listed, the optional `predictive-checks` skill (§4) adds predictions before each check. |
+| Any failure or surprise | `systematic-debugging` | Root cause before fix; a fix without a reproduced cause is not accepted. |
+| Before any "done" / commit / PR claim | `verification-before-completion` | Quote the gate output; no claims without evidence. |
+| Before every PR and before a release proposal | `requesting-code-review` | Builtin `reviewer`, filled-in `code-reviewer.md` template (§1). Reviews are the skill's job, not a read-through by the author. |
+| Reviews on a PR | `receiving-code-review` | Verify each finding technically, then fix or justify (§8). |
+| End of a branch | `finishing-a-development-branch` | Only push + PR, or keep the branch. A local merge into `main` is forbidden (§8). The skill never tags or releases (§1). |
+| Project skills | `writing-skills` | When creating or changing a skill under this repo's `skills/`. |
