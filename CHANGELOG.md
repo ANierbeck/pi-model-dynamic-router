@@ -12,7 +12,9 @@
   now applied as a diff: new and changed rows apply at once, rows the scrape
   does not contain are kept until they have been absent for 30 days and 3
   complete scrapes, and a scrape below half of the stored rows counts as
-  partial (nothing is dropped, the scan logs a warning and retries next time).
+  partial (nothing is dropped, the scan logs a warning; a cache that was never
+  stamped as fresh retries on the next scan). The first scrape under a new
+  extraction version still purges rows the fixed extractor no longer emits.
   The previous stores are copied to `score-stores.prev.json` next to the scan
   cache before a scrape changes or drops rows, and `/router` shows the last
   scrape's diff in its Scan section.

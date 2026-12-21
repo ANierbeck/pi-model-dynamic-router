@@ -80,20 +80,42 @@ export function applyScrape<T>(
   policy: ScoreRetentionPolicy = DEFAULT_SCORE_RETENTION
 ): ScrapeApplyResult<T> {
   const prev = previous ?? {};
+  const has = (o: object, k: string): boolean => Object.hasOwn(o, k);
   const storedKeys = Object.keys(prev);
   const scrapedKeys = Object.keys(scraped);
   const nowIso = now.toISOString();
+  // A record hand-edited into nonsense must not make a row immortal (NaN
+  // comparisons are always false): it counts as no record at all.
+  const recordOf = (key: string): LastSeenEntry | undefined => {
+    const e = lastSeen?.[key];
+    return e &&
+      has(lastSeen ?? {}, key) &&
+      Number.isFinite(e.absent) &&
+      Number.isFinite(Date.parse(e.at))
+      ? e
+      : undefined;
+  };
+  // The shrink baseline counts the rows the last COMPLETE scrape delivered:
+  // rows without a record (stored before retention, or frozen by a partial
+  // scrape) and rows seen at absent 0. Rows that are only being retained
+  // (absent >= 1) must not inflate it, or a legitimate key rename would
+  // double the store and lock it partial forever.
+  const baseline = storedKeys.filter((k) => (recordOf(k)?.absent ?? 0) === 0).length;
   // An empty scrape carries no information about what exists: partial.
   const partial =
     scrapedKeys.length === 0 ||
-    (storedKeys.length > 0 && scrapedKeys.length < storedKeys.length * policy.shrinkRatio);
+    (baseline > 0 && scrapedKeys.length < baseline * policy.shrinkRatio);
 
   const next: Record<string, T> = { ...prev };
-  const seen: LastSeen = { ...(lastSeen ?? {}) };
+  const seen: LastSeen = {};
+  for (const key of Object.keys(lastSeen ?? {})) {
+    const e = recordOf(key);
+    if (e) seen[key] = e;
+  }
   let added = 0;
   let changed = 0;
   for (const key of scrapedKeys) {
-    if (!(key in prev)) added++;
+    if (!has(prev, key)) added++;
     else if (!isDeepStrictEqual(prev[key], scraped[key])) changed++;
     next[key] = scraped[key];
     seen[key] = { at: nowIso, absent: 0 };
@@ -102,7 +124,7 @@ export function applyScrape<T>(
   let missing = 0;
   let dropped = 0;
   for (const key of storedKeys) {
-    if (key in scraped) continue;
+    if (has(scraped, key)) continue;
     missing++;
     // A row stored before retention existed has no record: its clock starts now.
     const entry = seen[key] ?? { at: nowIso, absent: 0 };
@@ -138,15 +160,27 @@ export function applyScrape<T>(
   };
 }
 
-/** One /router status line for the last scrape's diff. */
+/** One /router status line for the last scrape's diff. Tolerates a hand-edited cache. */
 export function formatScrapeSummary(s: ScrapeSummary): string {
-  const when = s.at.slice(0, 16).replace('T', ' ');
+  const when = typeof s.at === 'string' ? s.at.slice(0, 16).replace('T', ' ') : 'unknown time';
+  const n = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
   const parts = SCORE_STORES.flatMap((name) => {
-    const st = s.stores[name];
+    const st = s.stores?.[name];
     if (!st) return [];
-    const counts = `+${st.added} ~${st.changed}, ${st.missing} missing, ${st.dropped} dropped`;
-    const flag = st.partial ? ' (partial: stored rows kept)' : '';
-    return [`${name} ${st.stored} -> ${st.scraped} scraped (${counts})${flag}`];
+    const counts = `+${n(st.added)} ~${n(st.changed)}, ${n(st.missing)} missing, ${n(st.dropped)} dropped`;
+    const flag = st.partial === true ? ' (partial: stored rows kept)' : '';
+    return [`${name} ${n(st.stored)} -> ${n(st.scraped)} scraped (${counts})${flag}`];
   });
   return `last AA scrape ${when}Z: ${parts.join('; ') || 'no rows'}`;
 }
+
+/**
+ * Policy for the first scrape under a new SCRAPE_VERSION: the fixed extractor
+ * is authoritative, so rows it no longer emits (junk keys, wrong variants)
+ * go at once instead of aging out. The shrink guard still applies.
+ */
+export const VERSION_BUMP_RETENTION: ScoreRetentionPolicy = {
+  ...DEFAULT_SCORE_RETENTION,
+  retentionDays: 0,
+  minAbsentScrapes: 1,
+};

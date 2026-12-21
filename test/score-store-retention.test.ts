@@ -23,48 +23,12 @@ import {
 import { CacheManager } from '../src/cache.js';
 import { registerRouterCommand, runRouterCommand } from './helpers/router-command.ts';
 import type { Cache } from '../src/types.js';
+import { DAY, keys, makeRt, row, stubFetch } from './helpers/score-scrape-world.js';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-const GDPVAL_URL = 'https://aa.test/gdpval';
 const originalFetch = globalThis.fetch;
-const DAY = 24 * 60 * 60 * 1000;
-
-function makeRt(cache: Cache, rollbacks: unknown[] = []) {
-  return {
-    cache,
-    cacheManager: {
-      saveCache: () => {},
-      saveScoreRollback: (snapshot: unknown) => rollbacks.push(snapshot),
-    },
-    cfg: {} as any,
-    GDPVAL_URL,
-    generateDynamicConfig: async () => {},
-    MODELS_TTL: 1000 * 60 * 60 * 24 * 30,
-    saveCache: () => {},
-    scanning: false,
-    sessionCtx: {},
-  } as any;
-}
-
-function stubFetch(html: string) {
-  globalThis.fetch = ((url: any) => {
-    if (String(url) === GDPVAL_URL) {
-      return Promise.resolve(new Response(html, { status: 200 })) as any;
-    }
-    return Promise.reject(new Error('network disabled during test'));
-  }) as typeof fetch;
-}
-
-/** One Format B leaderboard row plus its slug/name pair: score + provenance. */
-function row(slug: string, elo: number, creator = 'Vendor'): string {
-  const name = `Name ${slug}`;
-  return (
-    `{"slug":"${slug}","name":"${name}"}` +
-    `{"id":"id-${slug}","displayName":"${name}","creator":{"name":"${creator}"},"elo":${elo},"confidenceInterval":"-1 / +1","releaseDate":"2026-01-01"}`
-  );
-}
 
 /** One capability record with a reasoning blend (so the scrape counts as fresh). */
 function profileRecord(slug: string, briefcase: number): string {
@@ -75,9 +39,7 @@ function profilesPayload(entries: Array<[string, number]>): string {
   return `{"slug":"gdpval-aa","initialModels":[${entries.map(([s, b]) => profileRecord(s, b)).join(',')}]}`;
 }
 
-function storedScores(n: number): Record<string, number> {
-  return Object.fromEntries(Array.from({ length: n }, (_, i) => [`old-${i}`, 1000 + i]));
-}
+const storedScores = (n: number) => keys('old-', n);
 
 afterEach(() => {
   globalThis.fetch = originalFetch;
@@ -128,7 +90,7 @@ describe('scan(): a partial scrape keeps the stored rows', () => {
     expect(cache.gdpval_provenance?.['cap-0']?.creator).toBe('New');
   });
 
-  it('does not stamp scrape_version on a partial scrape, so the next scan retries', async () => {
+  it('does not stamp scrape_version on a partial scrape, so an unstamped cache retries', async () => {
     const cache: Cache = {
       gdpval_scores: storedScores(10),
       models_cached: new Date().toISOString(),
@@ -190,7 +152,7 @@ describe('scan(): rollback copy', () => {
       openrouter_pricing: {},
     } as any;
     stubFetch(row('a', 10) + row('b', 2));
-    await createScanRunner(makeRt(cache, rollbacks)).scan(true);
+    await createScanRunner(makeRt(cache, (s) => rollbacks.push(s))).scan(true);
     expect(rollbacks).toHaveLength(1);
     expect(rollbacks[0].stores.gdpval_scores).toEqual({ a: 1, b: 2 });
   });
@@ -203,7 +165,7 @@ describe('scan(): rollback copy', () => {
       openrouter_pricing: {},
     } as any;
     stubFetch(row('a', 1) + row('b', 2));
-    await createScanRunner(makeRt(cache, rollbacks)).scan(true);
+    await createScanRunner(makeRt(cache, (s) => rollbacks.push(s))).scan(true);
     expect(rollbacks).toHaveLength(0);
   });
 });
@@ -233,7 +195,9 @@ describe('applyScrape (pure diff)', () => {
 
   it('a partial scrape neither drops rows nor advances absence counters', () => {
     const lastSeen = { c: { at: '2026-01-01T00:00:00Z', absent: 9 } };
-    const r = applyScrape({ a: 1, b: 2, c: 3 }, { a: 1 }, lastSeen, now);
+    // c is retained (absent 9) and not part of the baseline: a, b, d are
+    const r = applyScrape({ a: 1, b: 2, c: 3, d: 4 }, { a: 1 }, lastSeen, now);
+    expect(r.summary.partial).toBe(true);
     expect(r.next).toHaveProperty('c', 3);
     expect(r.lastSeen.c.absent).toBe(9);
   });
