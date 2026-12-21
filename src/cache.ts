@@ -280,7 +280,10 @@ export class CacheManager {
    *
    * Known trade-off (same as loadCache's mergeExternal): a key deleted by
    * one process can be resurrected from disk by another process's concurrent
-   * save. Cooldowns are time-based and self-expiring, so this is benign.
+   * save. Cooldowns are time-based and self-expiring, so this is benign. The
+   * same holds for a score row the retention dropped: another process's save
+   * can fill it back from disk. It returns without a last-seen record, so its
+   * aging clock restarts at the next scrape — stale, never lost.
    */
   saveCache(cache?: Cache): void {
     const data = cache ?? this.cache;
@@ -381,10 +384,22 @@ export class CacheManager {
   }
 
   /**
+   * One rolling copy of the AA score stores as they were before a scrape
+   * changed or dropped rows (docs/plans/2026-12-21-score-store-retention.md,
+   * decision 3): a bad accepted scrape can be undone by hand without a
+   * month-old backup. Overwritten each time; private like the cache itself.
+   */
+  saveScoreRollback(snapshot: object): void {
+    writeJsonAtomic(path.join(path.dirname(this.cachePath), 'score-stores.prev.json'), snapshot);
+  }
+
+  /**
    * Resets the cache
    */
   resetCache(): void {
     for (const key of Object.keys(this.cache)) delete (this.cache as Record<string, unknown>)[key];
+    // score-stores.prev.json (the score rollback copy) is deliberately NOT
+    // removed: it is a recovery aid, and a reset is exactly when one may be needed.
     // A reset is a WIPE: remove both files so the merge-on-save paths have
     // nothing to resurrect, then persist the (now empty) state fresh.
     try {

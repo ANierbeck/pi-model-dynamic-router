@@ -260,6 +260,7 @@ Modules without their own heading above. One row per file, so every `src/` modul
 | `src/repetition-guard.ts` | Loop detection for streamed answers; checks only after enough text has accumulated |
 | `src/scan-runner.ts` | Model scan pipeline, extracted from `index.ts` |
 | `src/scan-sanity.ts` | Refs considered for scoring after exclude rules; the regression check on a smaller scan |
+| `src/score-store-diff.ts` | Applies an AA scrape to the score stores as a diff: keeps missing rows until they age out, flags a shrunken payload as partial |
 | `src/session-errors.ts` | Per-session error history behind `/router errors` (FIFO, self-trimming) |
 | `src/slug-matcher.ts` | Model-name matching pipeline: normalize, exclude, exact, then fuzzy; no manual mapping |
 | `src/stream-driver.ts` | Identifies the model Pi's session has pinned as active; used for synthetic error messages |

@@ -45,9 +45,17 @@ replacement, in one pure, separately testable module
    stored rows (decision 2), it is classed **partial**: added and changed rows
    still apply, nothing is dropped, absence counters do not advance, the scan
    logs `[scan] AA payload shrank 337 -> 46 rows; kept the stored rows` at
-   warn level, and `scrape_version` is not stamped (so the next scan retries).
+   warn level, and `scrape_version` is not stamped (an unstamped cache retries on the next
+   scan; an already stamped one stays stamped).
    This mirrors `checkScanSanity` check 3 (regression against the previous
    snapshot), but on the data itself and *before* it is persisted.
+   Three refinements from the review round (2026-12-21): the shrink baseline
+   counts only rows the last complete scrape delivered (rows merely retained
+   do not inflate it, or a key rename would lock the store partial); the first
+   scrape under a new `SCRAPE_VERSION` purges rows the fixed extractor no
+   longer emits at once (the guard still applies); Ollama estimates in
+   `gdpval_scores` are recorded in `gdpval_estimated` and removed by a score
+   scrape instead of aging next to real rows.
 5. **Visible.** The last diff summary (`score_scrape_last`: timestamp, stored,
    scraped, added, changed, missing, partial) is persisted and shown in
    `/router status`, so the next incident is a status line, not a forensic

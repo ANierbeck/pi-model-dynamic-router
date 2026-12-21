@@ -45,6 +45,7 @@ import {
   type LocalClassifierChain,
 } from './classifier-local-probe.ts';
 import { isOllamaAvailable } from './ollama-utils.ts';
+import { formatScrapeSummary } from './score-store-diff.ts';
 import { routerLog } from './logger.ts';
 import * as metricsModule from './metrics.ts';
 import { clearBlocklist, activeBlocks } from './model-blocklist.ts';
@@ -1910,8 +1911,11 @@ export function createCommands(rt: CommandDeps): void {
 
           // Refused automatic scan (scan sanity check 3)
           const refusal = rt.cache.scan_sanity_refusal;
+          const scrapeLast = rt.cache.score_scrape_last;
+          if (refusal || scrapeLast) lines.push('├─ Scan '.padEnd(72, '─'));
+          // The last AA scrape's diff (docs/plans/2026-12-21-score-store-retention.md)
+          if (scrapeLast) lines.push(`│ ${formatScrapeSummary(scrapeLast)}`);
           if (refusal) {
-            lines.push('├─ Scan '.padEnd(72, '─'));
             lines.push(
               `│ ⚠ last automatic scan refused: ${refusal.survivors} models vs ${refusal.previous} before. ` +
                 'Accepted if a settled scan agrees; /router scan accepts it now.'
