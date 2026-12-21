@@ -34,7 +34,7 @@ can use, enriched with scores and prices the router collects.
 | **Pi's model registry** (built-in catalog + your `models.json`) | The inventory of cloud models. A model is only a candidate if Pi has working credentials for its provider. | Read live from Pi |
 | **Local daemons** (Ollama, LM Studio) | Locally pulled models, with real context lengths from the daemon. The router registers Ollama models itself; the local *classifier* chain uses Ollama. | Startup scan, `/router scan` |
 | **Pricing catalogs** | Per-token prices (OpenRouter's public catalog backfills providers without a price endpoint) | Startup scan, cached |
-| **Artificial Analysis leaderboards** | The quality score **GDPval** plus per-task columns (AA-Briefcase Elo for design, an Intelligence/Omniscience/HLE blend for reasoning, SciCode/Terminal-Bench for coding) | Scraped once, cached; `/router scan` refreshes |
+| **Artificial Analysis leaderboards** | The quality score **GDPval** plus per-task columns from the AA models leaderboard (AA-Briefcase Elo for design, an Intelligence/Omniscience/HLE blend for reasoning, Terminal-Bench/FrontierCode for coding) | Scraped once, cached; `/router scan` refreshes |
 | **Probes and failures** | Which models actually answer, and which are gone | Scan-time probes (classifier models), then every failed request |
 
 Keys never pass through the router: Pi resolves credentials (including

@@ -1,6 +1,6 @@
 # Capability columns: read them from the AA models page, and notice drift
 
-**Status:** proposed (2026-12-21). Direction chosen by the owner the same
+**Status:** implemented on branch `fix/capability-columns-models-page` (2026-12-21), PR pending. Direction chosen by the owner the same
 day: **keep scraping Artificial Analysis** (no API key, no switch to Epoch),
 consciously carrying the terms-of-use risk (research note
 [`2026-12-21-benchmark-source-selection.md`](../research/2026-12-21-benchmark-source-selection.md)
@@ -96,13 +96,14 @@ column stops being filled.
    35, `require_score_column`) empties on a date — that sets the urgency.
    Measure the `frontiercode-2-0` and `terminal-bench-science` value scales.
 1. Test: live-shaped models-page fixture → profiles for Opus/Sonnet 5.5,
-   Mistral 5 Flash/Nano. Red against today's extractor (0 profiles).
-2. Generic record parser + catalog-resolved column table.
+   Mistral 5 Flash/Nano — **done**. Red against today's extractor (0 profiles).
+2. Generic record parser + catalog-resolved column table — **done**.
 3. Test: a column that stops arriving (fixture with `aa-briefcase` renamed)
-   → stored values kept, warning logged, `/router status` flags it. Red
-   against today's code (silent).
-4. Drift alarm and status line.
-5. Docs: `docs/config-override.md` (columns), CHANGELOG, plan index.
+   → stored values kept, warning logged, `/router status` flags it — **done**.
+   Red against today's code (silent).
+4. Drift alarm and status line — **done** (`src/capability-drift.ts`, not `scan-sanity.ts`).
+5. Docs: `docs/config-override.md` (columns), CHANGELOG, plan index — **done**
+   (`docs/config-override.md` names no capability source, so it is unchanged).
 
 **Decisions (owner, 2026-12-21):**
 
