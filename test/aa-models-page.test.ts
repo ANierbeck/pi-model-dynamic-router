@@ -75,10 +75,11 @@ describe('extractModelsPageRecords: the records', () => {
     const html = recordJson(
       UUID_A,
       '',
-      '{"aa-briefcase":1500.5,"hle-diamond":null,"scicode":0.25,"bad":"x"}'
+      '{"aa-briefcase":1500.5,"hle-diamond":null,"scicode":0.25,"bad":"x","big":1e999}'
     );
     const [r] = extractModelsPageRecords(html);
     expect(r.scores).toEqual({ 'aa-briefcase': 1500.5, scicode: 0.25 });
+    expect(r.scores).not.toHaveProperty('big');
     expect(r.omniscience).toBeNull();
   });
 
@@ -162,8 +163,59 @@ describe('fail-closed parsing', () => {
       '{"name":"Evil","shortName":"E","href":"/evaluations/__proto__","skills":["coding"]},{"name":"Ok","shortName":"O","href":"/evaluations/ok"}'
     );
     expect(Object.keys(c)).toEqual(['ok']);
-    expect(Object.getPrototypeOf(c)).toBe(Object.prototype);
     expect((c as Record<string, unknown>).skills).toBeUndefined();
+    expect(({} as Record<string, unknown>).skills).toBeUndefined();
+  });
+
+  it('returns prototype-free maps, so an absent key never resolves to an inherited member', () => {
+    const c = extractEvaluationCatalog('{"name":"Ok","shortName":"O","href":"/evaluations/ok"}');
+    expect(Object.getPrototypeOf(c)).toBeNull();
+    expect((c as Record<string, unknown>)['constructor']).toBeUndefined();
+    expect((c as Record<string, unknown>)['toString']).toBeUndefined();
+    const [r] = extractModelsPageRecords(recordJson(UUID_A, '', '{"aa-briefcase":1}'));
+    expect(Object.getPrototypeOf(r.scores)).toBeNull();
+    expect((r.scores as Record<string, unknown>)['toString']).toBeUndefined();
+    expect((r.scores as Record<string, unknown>)['constructor']).toBeUndefined();
+  });
+
+  it('neither pollutes nor exposes a "__proto__" score key', () => {
+    const [r] = extractModelsPageRecords(
+      recordJson(UUID_A, '', '{"__proto__":1,"aa-briefcase":2}')
+    );
+    expect(Object.keys(r.scores)).toEqual(['aa-briefcase']);
+    expect(Object.getPrototypeOf(r.scores)).toBeNull();
+    expect((r.scores as Record<string, unknown>)['__proto__']).toBeUndefined();
+    expect(({} as Record<string, unknown>)['aa-briefcase']).toBeUndefined();
+    expect(Object.getPrototypeOf({})).toBe(Object.prototype);
+  });
+
+  it('drops a record whose name carried an escaped quote (the un-escape contract desyncs it), keeping its neighbours', () => {
+    // The page embeds each record JSON inside a JSON string, so its quotes
+    // arrive as \" and its backslashes doubled. A name with a quote reads
+    // \\\" there; the caller's replace(/\\"/g, '"') leaves \\" behind, which
+    // JSON reads as a backslash followed by the end of the string.
+    const inPageForm = (innerJson: string): string =>
+      innerJson.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+    const named = (id: string, name: string): string =>
+      recordJson(id, '', '{"aa-briefcase":2}').replace(
+        '"name":"Synthetic (Max)"',
+        `"name":${name}`
+      );
+    const quotedName = JSON.stringify('A "q" B');
+    // Sanity: the same record is valid when handed over already un-escaped.
+    expect(extractModelsPageRecords(named(UUID_B, quotedName)).map((r) => r.name)).toEqual([
+      'A "q" B',
+    ]);
+    const after = '33333333-3333-3333-3333-333333333333';
+    const page = [
+      recordJson(UUID_A, '', '{"aa-briefcase":1}'),
+      named(UUID_B, quotedName),
+      recordJson(after, '', '{"aa-briefcase":3}'),
+    ]
+      .map(inPageForm)
+      .join('\n')
+      .replace(/\\"/g, '"');
+    expect(extractModelsPageRecords(page).map((r) => r.id)).toEqual([UUID_A, after]);
   });
 
   it('returns [] and {} for an empty string', () => {

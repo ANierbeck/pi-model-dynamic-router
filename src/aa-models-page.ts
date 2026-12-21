@@ -2,6 +2,9 @@
 // Pure parser for the Artificial Analysis models leaderboard page (no I/O, no
 // clock). The page is a Next.js RSC payload; callers hand it over AFTER
 // `html.replace(/\\"/g, '"')`, the same contract as extractCapabilityProfiles.
+// A name that itself contained an escaped quote leaves a stray backslash after
+// that replace, so the record's JSON desyncs; such a record fails closed (it
+// is dropped, its neighbours are unaffected).
 //
 // Why this exists (docs/plans/2026-12-21-capability-columns-from-models-page.md):
 // the GDPval page lost the capability fields, while this page carries them per
@@ -82,10 +85,13 @@ function toRecord(o: Record<string, unknown>): ModelsPageRecord | null {
   const release = o.release;
   if (typeof o.id !== 'string' || !isRecord(release)) return null;
   if (typeof release.slug !== 'string' || release.slug === '') return null;
-  const scores: Record<string, number> = {};
+  // Prototype-free: an absent evaluation id must read undefined, never an
+  // inherited member such as `toString`.
+  const scores = Object.create(null) as Record<string, number>;
   if (isRecord(o.scores)) {
     for (const [evaluationId, value] of Object.entries(o.scores)) {
       const n = finiteOrNull(value);
+      // JSON.parse yields "__proto__" as an own key; it is no evaluation id.
       if (n !== null && evaluationId !== '__proto__') scores[evaluationId] = n;
     }
   }
@@ -115,7 +121,7 @@ export function extractModelsPageRecords(html: string): ModelsPageRecord[] {
 
 /** The evaluation catalog keyed by evaluation id (first occurrence wins). */
 export function extractEvaluationCatalog(html: string): Record<string, EvaluationInfo> {
-  const catalog: Record<string, EvaluationInfo> = {};
+  const catalog = Object.create(null) as Record<string, EvaluationInfo>;
   for (const marker of html.matchAll(EVALUATION_MARKER)) {
     const parsed = readJsonObject(html, marker.index);
     if (!parsed || !isRecord(parsed.value)) continue;
