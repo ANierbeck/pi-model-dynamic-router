@@ -43,3 +43,12 @@ export function row(slug: string, elo: number, creator = 'V'): string {
 export function keys(prefix: string, n: number, value = 1000): Record<string, number> {
   return Object.fromEntries(Array.from({ length: n }, (_, i) => [`${prefix}${i}`, value + i]));
 }
+
+/** One capability record with a reasoning blend (so the scrape counts as fresh). */
+export function profileRecord(slug: string, briefcase: number): string {
+  const hex12 = Buffer.from(slug).toString('hex').padStart(12, '0').slice(-12);
+  return `{"id":"11111111-1111-1111-1111-${hex12}","slug":"${slug}","name":"P ${slug}","shortName":"P","intelligenceIndex":50,"omniscience":40,"hleDiamond":0.6,"briefcaseElo":${briefcase}}`;
+}
+export function profilesPayload(entries: Array<[string, number]>): string {
+  return `{"slug":"gdpval-aa","initialModels":[${entries.map(([s, b]) => profileRecord(s, b)).join(',')}]}`;
+}

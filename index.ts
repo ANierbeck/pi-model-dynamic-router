@@ -110,6 +110,7 @@ const STALL_TIMEOUT_MS = _defaults.stall_timeout_ms;
 const RATE_LIMIT_WAIT_MAX_MS = _defaults.rate_limit_wait_max_ms;
 const OLLAMA_MAX_CONCURRENT_STREAMS = _defaults.ollama_max_concurrent_streams;
 const GDPVAL_URL = _defaults.gdpval_url;
+const LEADERBOARD_MODELS_URL = _defaults.leaderboard_models_url;
 
 // Local-stream concurrency limiter (process-wide semaphore for ollama/lm-studio).
 // Each local stream loads a full model into RAM; unbounded parallel streams
@@ -424,6 +425,9 @@ const defaultExport = function (pi: ExtensionAPI): void {
     },
     get GDPVAL_URL() {
       return GDPVAL_URL;
+    },
+    get LEADERBOARD_MODELS_URL() {
+      return LEADERBOARD_MODELS_URL;
     },
     get generateDynamicConfig() {
       return generateDynamicConfig;

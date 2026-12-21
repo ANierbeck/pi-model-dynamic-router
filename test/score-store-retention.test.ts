@@ -23,21 +23,19 @@ import {
 import { CacheManager } from '../src/cache.js';
 import { registerRouterCommand, runRouterCommand } from './helpers/router-command.ts';
 import type { Cache } from '../src/types.js';
-import { DAY, keys, makeRt, row, stubFetch } from './helpers/score-scrape-world.js';
+import {
+  DAY,
+  keys,
+  makeRt,
+  profilesPayload,
+  row,
+  stubFetch,
+} from './helpers/score-scrape-world.js';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
 const originalFetch = globalThis.fetch;
-
-/** One capability record with a reasoning blend (so the scrape counts as fresh). */
-function profileRecord(slug: string, briefcase: number): string {
-  const hex12 = Buffer.from(slug).toString('hex').padStart(12, '0').slice(-12);
-  return `{"id":"11111111-1111-1111-1111-${hex12}","slug":"${slug}","name":"P ${slug}","shortName":"P","intelligenceIndex":50,"omniscience":40,"hleDiamond":0.6,"briefcaseElo":${briefcase}}`;
-}
-function profilesPayload(entries: Array<[string, number]>): string {
-  return `{"slug":"gdpval-aa","initialModels":[${entries.map(([s, b]) => profileRecord(s, b)).join(',')}]}`;
-}
 
 const storedScores = (n: number) => keys('old-', n);
 

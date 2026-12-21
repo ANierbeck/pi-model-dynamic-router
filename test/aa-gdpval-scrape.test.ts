@@ -111,10 +111,14 @@ describe('AA GDPval scrape (extractGdpvalScores)', () => {
       \\"models\\":[{\\"id\\":\\"x\\",\\"displayName\\":\\"X\\",\\"creator\\":{\\"name\\":\\"foo\\"},\\"elo\\":1.0,\\"confidenceInterval\\":\\"a\\"}]
     `;
     expect(() => extractGdpvalScores(html)).not.toThrow();
-    // The malformed entry has confidenceInterval "a" (not a number range) so the
-    // regex legitimately does not match — scores stays empty.
+    // The row IS well-formed (the confidenceInterval text does not matter to
+    // the regex), but nothing pairs it with a slug, so since the identity join
+    // (docs/plans/2026-12-21-gdpval-identity-join.md) its slug is derived from
+    // the name instead of the row being dropped silently.
     const scores = extractGdpvalScores(html);
-    expect(scores['x']).toBeUndefined();
+    expect(scores['x']).toBe(1);
+    // A body with no leaderboard rows at all still yields nothing.
+    expect(extractGdpvalScores('<html>not the AA page</html> {"garbage": 1}')).toEqual({});
   });
 
   it('falls back to label-key match when exact displayName is missing', () => {
