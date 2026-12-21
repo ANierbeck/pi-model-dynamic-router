@@ -2,6 +2,22 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- **A scan no longer destroys the stored model scores.** The Artificial
+  Analysis scrape replaced `gdpval_scores`, `capability_profiles` and
+  `gdpval_provenance` with whatever the latest payload yielded; on 2026-12-21
+  a forced `/router scan` read only 46 rows and shrank the stored scores from
+  337 to 80, and models lost their score and left their groups. A scrape is
+  now applied as a diff: new and changed rows apply at once, rows the scrape
+  does not contain are kept until they have been absent for 30 days and 3
+  complete scrapes, and a scrape below half of the stored rows counts as
+  partial (nothing is dropped, the scan logs a warning and retries next time).
+  The previous stores are copied to `score-stores.prev.json` next to the scan
+  cache before a scrape changes or drops rows, and `/router` shows the last
+  scrape's diff in its Scan section.
+  (`docs/plans/2026-12-21-score-store-retention.md`)
+
 ## [2.0.2] — 2026-12-14 — Subagent children on `router/dynamic` start again, `bulk_read` credential guard, silent-hang fixes
 
 Bugfix-only patch. Released with the owner's explicit approval ("release

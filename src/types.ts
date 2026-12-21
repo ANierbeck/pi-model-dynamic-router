@@ -2,6 +2,7 @@
 // TypeScript type definitions for the pi-model-router
 
 import type { IntegrationConfig } from './integration.ts';
+import type { LastSeen, ScoreStoreName, ScrapeSummary } from './score-store-diff.ts';
 
 // ── Core Types ────────────────────────────────────────────────────────────
 
@@ -527,7 +528,7 @@ export interface Cache {
   /**
    * Extraction version of the AA scrape that wrote gdpval_scores
    * (scan-runner SCRAPE_VERSION). A mismatch forces one fresh scrape so
-   * fixed extractors rewrite stale caches wholesale (Task-0 identity audit
+   * fixed extractors refresh stale caches (Task-0 identity audit
    * 2026-10-12 + Sourcery PR #66 round).
    */
   scrape_version?: number;
@@ -553,6 +554,14 @@ export interface Cache {
    * offline because the scraper discarded the creator field).
    */
   gdpval_provenance?: Record<string, { creator?: string; displayName?: string }>;
+  /**
+   * Per store, per row: when the last AA scrape contained it and how many
+   * non-partial scrapes missed it since. Drives the retention of rows a
+   * scrape does not contain (docs/plans/2026-12-21-score-store-retention.md).
+   */
+  score_last_seen?: Partial<Record<ScoreStoreName, LastSeen>>;
+  /** The last AA scrape's diff per store, shown in /router status. */
+  score_scrape_last?: ScrapeSummary;
   models_cached?: string;
   available_models?: AvailableModel[];
   benchmarks?: Record<string, number>;

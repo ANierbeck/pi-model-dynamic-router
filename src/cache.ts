@@ -381,6 +381,16 @@ export class CacheManager {
   }
 
   /**
+   * One rolling copy of the AA score stores as they were before a scrape
+   * changed or dropped rows (docs/plans/2026-12-21-score-store-retention.md,
+   * decision 3): a bad accepted scrape can be undone by hand without a
+   * month-old backup. Overwritten each time; private like the cache itself.
+   */
+  saveScoreRollback(snapshot: object): void {
+    writeJsonAtomic(path.join(path.dirname(this.cachePath), 'score-stores.prev.json'), snapshot);
+  }
+
+  /**
    * Resets the cache
    */
   resetCache(): void {

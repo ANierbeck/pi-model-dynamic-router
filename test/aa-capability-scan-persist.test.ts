@@ -2,10 +2,12 @@
 // Guards the scan()-level persistence semantics of the AA capability
 // profiles (Sourcery PR #69 review round, 2026-10-13), red-first:
 //
-//   1. REPLACE, not merge: a model the latest scrape DROPPED must not linger
-//      with stale capability scores in the cache (the in-memory mirror gets
-//      the same replace via setCache). gdpval_provenance made the same
-//      REPLACE decision in PR #66 for the same reason.
+//   1. Originally REPLACE, not merge: a model the latest scrape DROPPED must
+//      not linger with stale capability scores. Superseded 2026-12-21
+//      (docs/plans/2026-12-21-score-store-retention.md): a replace let one
+//      shrunken payload wipe the stores, so a dropped model is now kept
+//      until it has aged out (test/score-store-retention.test.ts pins the
+//      aging); fresh values still overwrite at once.
 //   2. scrape_version is stamped only when the capability extraction
 //      produced profiles: gdpval scores parsing while capabilities come
 //      back empty must NOT pin empty capability data for the cache TTL —
@@ -62,18 +64,21 @@ afterEach(() => {
 });
 
 describe('scan() capability persistence (PR #69 round)', () => {
-  it('REPLACES capability_profiles with the fresh extraction (dropped models do not linger)', async () => {
+  it('applies the fresh extraction and keeps a dropped model until it ages out', async () => {
     const cache: Cache = {
-      // ghost-model is ABSENT from the fresh payload — it must be dropped,
-      // not merged over (stale scores would sort a returning model by
-      // obsolete benchmark columns).
+      // ghost-model is ABSENT from the fresh payload — kept on its first
+      // absent scrape, with its absence counted.
       capability_profiles: { 'ghost-model': { briefcase: 9999, coding: 9999 } },
       models_cached: new Date().toISOString(),
       openrouter_pricing: {},
     } as any;
     stubFetch(ONE_PROFILE_HTML);
     await createScanRunner(makeRt(cache)).scan(false);
-    expect(cache.capability_profiles).toEqual({ 'live-model': { briefcase: 1500.5 } });
+    expect(cache.capability_profiles).toEqual({
+      'ghost-model': { briefcase: 9999, coding: 9999 },
+      'live-model': { briefcase: 1500.5 },
+    });
+    expect(cache.score_last_seen?.capability_profiles?.['ghost-model']?.absent).toBe(1);
   });
 
   it('does NOT stamp scrape_version when the capability extraction is empty (retry instead of pinning)', async () => {

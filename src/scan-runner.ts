@@ -18,6 +18,13 @@ import { isPlausibleMatch, type GdpvalEntry, matchModelsWithLLMBatched } from '.
 import { estimateOllamaModelsGdpvalAsSlugs } from './ollama-gdpval.ts';
 import { redundantAliasProviders, pruneRedundantCacheEntries } from './provider-shadow.ts';
 import { PROVIDER_MAP } from './providers.ts';
+import {
+  applyScrape,
+  formatScrapeSummary,
+  SCORE_STORES,
+  type ScoreStoreName,
+  type ScrapeSummary,
+} from './score-store-diff.ts';
 import type { Cache, ModelCapabilities, Config } from './types.ts';
 import type {
   Api,
@@ -52,9 +59,11 @@ interface ScanRunnerDeps {
  * Extraction version of the AA scraper. Bumped whenever extractGdpvalScores /
  * extractGdpvalProvenance semantics change; a cache scraped under an older
  * version forces ONE fresh scrape (needsGdpvalScrape) so the fixed extractor
- * rewrites cache.gdpval_scores WHOLESALE — existing installs otherwise keep
- * pre-fix junk keys forever (Sourcery PR #66 round: stale qwen3-8-27b: 580,
- * low-variant labelKeys, missing provenance).
+ * refreshes cache.gdpval_scores (Sourcery PR #66 round: stale qwen3-8-27b:
+ * 580, low-variant labelKeys, missing provenance). Since the 2026-12-21
+ * retention fix a scrape is applied as a diff: changed rows are overwritten
+ * at once, but a junk key the fixed extractor no longer emits is only
+ * dropped once it has aged out (applyScrape, src/score-store-diff.ts).
  *
  *   4 — `reasoning` capability column (Intelligence Index / Omniscience /
  *       HLE Diamond blend, owner decision 2026-10-31); caches scraped before
@@ -700,6 +709,65 @@ export function createScanRunner(rt: ScanRunnerDeps): ScanRunner {
    *     OpenRouter models are NOT pushed to available_models (only their
    *     pricing is recorded) — the router only uses OpenRouter's free tier.
    */
+  /**
+   * Applies one AA scrape to the score stores as a diff
+   * (docs/plans/2026-12-21-score-store-retention.md): added/changed rows
+   * apply, missing rows are kept until they age out, a shrunken store is
+   * partial and drops nothing. Saves one rollback copy of the previous
+   * stores first when the scrape changes or drops rows, and persists the
+   * diff summary for /router status. Stores the scrape did not deliver at
+   * all stay untouched (an empty extraction is a no-op, as before).
+   */
+  function applyScoreScrape(scraped: Partial<Record<ScoreStoreName, Record<string, unknown>>>): {
+    anyPartial: boolean;
+  } {
+    const now = new Date();
+    const stores = rt.cache as Record<ScoreStoreName, Record<string, unknown> | undefined>;
+    const results = SCORE_STORES.flatMap((name) => {
+      const rows = scraped[name];
+      if (!rows) return [];
+      return [
+        {
+          name,
+          result: applyScrape(stores[name], rows, rt.cache.score_last_seen?.[name], now),
+        },
+      ];
+    });
+    if (results.length === 0) return { anyPartial: false };
+
+    if (results.some(({ result: r }) => r.summary.changed > 0 || r.summary.dropped > 0)) {
+      try {
+        rt.cacheManager.saveScoreRollback({
+          at: now.toISOString(),
+          stores: Object.fromEntries(SCORE_STORES.map((name) => [name, stores[name] ?? {}])),
+        });
+      } catch (err) {
+        // The copy is a convenience; it must never block the scrape.
+        warnLog(
+          `[scan] Could not save the score rollback copy (${err instanceof Error ? err.message : textOf(err)})`
+        );
+      }
+    }
+
+    const summary: ScrapeSummary = { at: now.toISOString(), stores: {} };
+    const lastSeen = { ...(rt.cache.score_last_seen ?? {}) };
+    for (const { name, result } of results) {
+      (stores as Record<ScoreStoreName, unknown>)[name] = result.next;
+      lastSeen[name] = result.lastSeen;
+      summary.stores[name] = result.summary;
+      const s = result.summary;
+      if (s.partial) {
+        warnLog(
+          `[scan] AA payload shrank for ${name}: ${s.stored} stored -> ${s.scraped} scraped; kept the stored rows`
+        );
+      }
+    }
+    rt.cache.score_last_seen = lastSeen;
+    rt.cache.score_scrape_last = summary;
+    routerLog(`[scan] ${formatScrapeSummary(summary)}`);
+    return { anyPartial: results.some(({ result: r }) => r.summary.partial) };
+  }
+
   async function scan(force = false): Promise<void> {
     if (rt.scanning) return;
     rt.scanning = true;
@@ -721,16 +789,16 @@ export function createScanRunner(rt: ScanRunnerDeps): ScanRunner {
           // had; the profiles never gate anything on their own (missing
           // column = gdpval fallback). No new fetch, no new TTL — the
           // existing gdpval_scraped flag covers this fetch.
+          // All three stores are applied as a DIFF against what is stored
+          // (applyScoreScrape below, docs/plans/2026-12-21-score-store-
+          // retention.md): rows the scrape lacks are kept until they age
+          // out, and a shrunken payload drops nothing.
+          const scraped: Partial<Record<ScoreStoreName, Record<string, unknown>>> = {};
           let capabilityScrapeFresh = false;
           try {
             const profiles = extractCapabilityProfiles(html);
             if (Object.keys(profiles).length) {
-              // REPLACE, not merge (Sourcery PR #69): models the latest
-              // scrape dropped must not linger with stale capability scores
-              // in the cache or the in-memory mirror — same rationale as
-              // gdpval_provenance in the PR #66 round.
-              rt.cache.capability_profiles = profiles;
-              metricsModule.setCache(rt.cache);
+              scraped.capability_profiles = profiles;
               // Fresh only when the reasoning column arrived: profiles that
               // carry briefcase/coding alone would stamp SCRAPE_VERSION and
               // pin a cache without reasoning values for the whole TTL
@@ -756,15 +824,12 @@ export function createScanRunner(rt: ScanRunnerDeps): ScanRunner {
 
           // Task-0 identity audit (2026-10-12): persist the scrape's
           // provenance (creator + displayName per slug) so identity audits
-          // can attribute score rows to vendors offline. Additive merge,
-          // same lifecycle as capability_profiles; never gates routing.
+          // can attribute score rows to vendors offline. Same lifecycle as
+          // capability_profiles; never gates routing.
           try {
             const provenance = extractGdpvalProvenance(html);
             if (Object.keys(provenance).length) {
-              // REPLACE, not merge: rows the latest scrape dropped must
-              // not linger as stale audit data (Sourcery PR #66 round).
-              rt.cache.gdpval_provenance = provenance;
-              metricsModule.setCache(rt.cache);
+              scraped.gdpval_provenance = provenance;
             } else {
               routerLog(
                 '[scan] No gdpval provenance extracted - AA payload shape may have drifted'
@@ -775,21 +840,26 @@ export function createScanRunner(rt: ScanRunnerDeps): ScanRunner {
             // gdpval scrape either.
           }
 
-          if (Object.keys(scores).length) {
-            metricsModule.setGdpval(scores);
-            rt.cache.gdpval_scores = metricsModule.getGdpval();
+          if (Object.keys(scores).length) scraped.gdpval_scores = scores;
+          const { anyPartial } = applyScoreScrape(scraped);
+          if (scraped.gdpval_scores) {
+            metricsModule.setGdpval(rt.cache.gdpval_scores ?? {});
             rt.cache.gdpval_scraped = true;
             // Stamp the version only when the capability extraction produced
             // profiles (Sourcery PR #69): scores parsing while capabilities
             // come back empty must not pin empty capability data for the
             // cache TTL — unstamped, needsGdpvalScrape retries the whole
-            // scrape on the next scan instead.
-            if (capabilityScrapeFresh) {
+            // scrape on the next scan instead. A partial store (the payload
+            // shrank) stays unstamped for the same reason.
+            if (capabilityScrapeFresh && !anyPartial) {
               rt.cache.scrape_version = SCRAPE_VERSION;
             }
           } else {
             routerLog('[scan] No GDPval scores extracted - table regex may be outdated');
           }
+          // Mirror the applied stores (and re-merge gdpval_builtin over the
+          // scores) into the metrics module the routing reads.
+          if (Object.keys(scraped).length) metricsModule.setCache(rt.cache);
         } catch (err) {
           /* scrape failed, use builtins */
           warnLog(

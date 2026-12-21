@@ -562,7 +562,8 @@ export function setCache(newCache: Cache): void {
   cache = newCache;
   // ADR-0023 round 2: capability profiles live in the cache and are read
   // through lookupCapability. REPLACE when the cache carries the field (the
-  // scan passes the LATEST scrape): a model or value the newer scrape dropped
+  // scan passes the applied store — the latest scrape plus the rows retained
+  // until they age out, src/score-store-diff.ts): a model or value the store dropped
   // must not linger in this mirror — the score-column gates read it, and a
   // stale value would admit, rank or keep a gate active on obsolete data
   // (Sourcery PR #80 round; same rule as gdpval_provenance below). A cache
@@ -576,7 +577,7 @@ export function setCache(newCache: Cache): void {
     );
   }
   // Task-0 identity audit (2026-10-12): per-slug provenance. REPLACE when
-  // the cache carries the field (scan passes the map of the LATEST scrape —
+  // the cache carries the field (scan passes the applied store —
   // rows it dropped must not linger as stale audit data; Sourcery PR #66
   // round), leave the mirror untouched when the field is absent.
   if (cache.gdpval_provenance) {
