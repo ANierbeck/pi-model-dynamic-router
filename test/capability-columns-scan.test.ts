@@ -239,3 +239,26 @@ describe('scan(): a stale column keeps its stored values per row', () => {
     expect(cache.capability_column_fill?.briefcase.stale).toBe(false);
   });
 });
+
+describe('scan(): a deliberately unset leaderboard_models_url is not a failure', () => {
+  it('writes no drift state, warns about no column and still stamps the scrape', async () => {
+    const cache = freshCache();
+    stubPages([], ESCAPED_PAGE);
+    await createScanRunner(makeRt(cache, undefined, undefined)).scan(true);
+
+    expect(cache.gdpval_scores?.['name-a']).toBe(10);
+    expect(cache.capability_column_fill).toBeUndefined();
+    expect(driftWarnings()).toEqual([]);
+    expect(cache.scrape_version).toBe(SCRAPE_VERSION);
+  });
+
+  it('an unreachable URL still counts as a failure: stale columns, warnings, no stamp', async () => {
+    const cache = freshCache();
+    stubPages([], null);
+    await createScanRunner(makeRt(cache, undefined, MODELS_URL)).scan(true);
+
+    expect(cache.capability_column_fill?.briefcase.stale).toBe(true);
+    expect(driftWarnings()).toHaveLength(3);
+    expect(cache.scrape_version).toBeUndefined();
+  });
+});

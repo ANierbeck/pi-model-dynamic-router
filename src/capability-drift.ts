@@ -14,6 +14,9 @@ import { CAPABILITY_COLUMNS, type Cache, type CapabilityColumn } from './types.t
 /** A column drops to stale below this share of the last good profile count. */
 const STALE_BELOW_SHARE = 0.5;
 
+/** Consecutive stale scrapes that still deliver values before the baseline resets. */
+const REBASELINE_AFTER_STALE_SCRAPES = 3;
+
 /** What one capability column received from the scrapes. */
 export interface ColumnFill {
   /** Profiles of the LAST GOOD scrape that carried the column. */
@@ -22,36 +25,55 @@ export interface ColumnFill {
   last_good_at: string | null;
   /** The latest scrape did not fill the column (rows keep their stored value). */
   stale: boolean;
+  /**
+   * Consecutive stale scrapes that still delivered some values. Absent in
+   * state persisted before the counter existed (read as 0).
+   */
+  stale_scrapes?: number;
 }
 export type CapabilityColumnFill = Record<CapabilityColumn, ColumnFill>;
 
 /**
  * Compares the profiles of THIS scrape with the state of the last good one.
  * A column is stale when this scrape gave it no value, or fewer than half of
- * the last good count; a stale column keeps its count and date. The state is
+ * the last good count; a stale column keeps its count and date. A column that
+ * keeps delivering some values but stays stale for three scrapes in a row has
+ * really shrunk (not drifted): its baseline resets to what arrives, announced
+ * once in `notices`. A column that delivers nothing never resets. The state is
  * returned, never mutated.
  */
 export function assessCapabilityColumns(
   scraped: NonNullable<Cache['capability_profiles']>,
   previous: CapabilityColumnFill | undefined,
   nowIso: string
-): { next: CapabilityColumnFill; warnings: string[] } {
+): { next: CapabilityColumnFill; warnings: string[]; notices: string[] } {
   const profiles = Object.values(scraped);
   const warnings: string[] = [];
+  const notices: string[] = [];
   const entries = CAPABILITY_COLUMNS.map((column): [CapabilityColumn, ColumnFill] => {
     const n = profiles.filter((p) => typeof p?.[column] === 'number').length;
     const before = previous?.[column];
     const beforeCount = before?.count ?? 0;
     const lastGood = before?.last_good_at ?? null;
     if (n === 0 || (beforeCount > 0 && n < beforeCount * STALE_BELOW_SHARE)) {
+      const staleScrapes = n === 0 ? 0 : (before?.stale_scrapes ?? 0) + 1;
+      if (staleScrapes >= REBASELINE_AFTER_STALE_SCRAPES) {
+        notices.push(
+          `[scan] Capability column "${column}" stayed below half of its baseline for ${staleScrapes} scrapes in a row: the baseline was reset from ${beforeCount} to ${n} profile(s)`
+        );
+        return [column, { count: n, last_good_at: nowIso, stale: false, stale_scrapes: 0 }];
+      }
       warnings.push(
         `[scan] Capability column "${column}" is stale: ${n} profile(s) carry it, ${beforeCount} did at the last good scrape (${lastGood ?? 'never filled'}). Profiles that lack it keep their stored value and are not updated - check the models page (leaderboard_models_url) and the evaluation catalog rules`
       );
-      return [column, { count: beforeCount, last_good_at: lastGood, stale: true }];
+      return [
+        column,
+        { count: beforeCount, last_good_at: lastGood, stale: true, stale_scrapes: staleScrapes },
+      ];
     }
-    return [column, { count: n, last_good_at: nowIso, stale: false }];
+    return [column, { count: n, last_good_at: nowIso, stale: false, stale_scrapes: 0 }];
   });
-  return { next: Object.fromEntries(entries) as CapabilityColumnFill, warnings };
+  return { next: Object.fromEntries(entries) as CapabilityColumnFill, warnings, notices };
 }
 
 /**

@@ -307,9 +307,9 @@ describe('/router status shows the capability column fill', () => {
       coding: { count: 90, last_good_at: '2026-12-01T10:00:00.000Z', stale: true },
       reasoning: { count: 0, last_good_at: null, stale: true },
     });
-    expect(out).toContain('briefcase ok (120 profiles, 2026-12-21)');
-    expect(out).toContain('coding STALE since 2026-12-01');
-    expect(out).toContain('reasoning STALE since never filled');
+    expect(out.split('\n')).toContain(
+      '│ Capability columns: briefcase ok (120 profiles, 2026-12-21), coding STALE since 2026-12-01, reasoning STALE since never filled'
+    );
     expect(out).not.toContain('briefcase STALE');
   });
 

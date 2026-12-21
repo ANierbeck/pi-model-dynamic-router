@@ -947,20 +947,24 @@ export function createScanRunner(rt: ScanRunnerDeps): ScanRunner {
           // diff applies it. The retention is per row — a scraped profile
           // replaces the stored one whole — so a stale column's stored values
           // are carried into the scraped profiles first, or they would vanish
-          // from every slug the page still delivers.
-          const drift = assessCapabilityColumns(
-            scrapedProfiles,
-            rt.cache.capability_column_fill,
-            new Date().toISOString()
-          );
-          rt.cache.capability_column_fill = drift.next;
-          for (const warning of drift.warnings) warnLog(warning);
-          if (scraped.capability_profiles) {
-            scraped.capability_profiles = carryOverStaleColumns(
-              scraped.capability_profiles as NonNullable<Cache['capability_profiles']>,
-              drift.next,
-              rt.cache.capability_profiles
+          // from every slug the page still delivers. Skipped while the models
+          // page is switched off on purpose (no URL): that is no drift.
+          if (rt.LEADERBOARD_MODELS_URL) {
+            const drift = assessCapabilityColumns(
+              scrapedProfiles,
+              rt.cache.capability_column_fill,
+              new Date().toISOString()
             );
+            rt.cache.capability_column_fill = drift.next;
+            for (const warning of drift.warnings) warnLog(warning);
+            for (const notice of drift.notices) routerLog(notice);
+            if (scraped.capability_profiles) {
+              scraped.capability_profiles = carryOverStaleColumns(
+                scraped.capability_profiles as NonNullable<Cache['capability_profiles']>,
+                drift.next,
+                rt.cache.capability_profiles
+              );
+            }
           }
           const { anyPartial } = applyScoreScrape(
             scraped,
@@ -976,7 +980,13 @@ export function createScanRunner(rt: ScanRunnerDeps): ScanRunner {
             // scrape on the next scan instead. A partial store (the payload
             // shrank) and a degraded id map stay unstamped for the same
             // reason: the next scan retries the full join.
-            if (capabilityScrapeFresh && !anyPartial && !idMapDegraded) {
+            // A models page switched off on purpose (no URL) cannot deliver
+            // profiles, so it does not hold the stamp back.
+            if (
+              (capabilityScrapeFresh || !rt.LEADERBOARD_MODELS_URL) &&
+              !anyPartial &&
+              !idMapDegraded
+            ) {
               rt.cache.scrape_version = SCRAPE_VERSION;
             }
           } else {

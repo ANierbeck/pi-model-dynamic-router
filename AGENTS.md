@@ -131,7 +131,7 @@
   incl. its Sourcery review round (snapshot merge, bulk_read credential guard;
   4042 passing / 3 skipped) + the score-store retention fix (scrapes apply
   as a diff, incl. its review round + the GDPval identity join with the raw
-  `gdpval_unjoined` store + its review round; 4107 passing / 3 skipped) + the capability columns read from the AA models page with the drift alarm (4153 passing / 3 skipped);
+  `gdpval_unjoined` store + its review round; 4107 passing / 3 skipped) + the capability columns read from the AA models page with the drift alarm, the per-row stale-column retention and the re-baseline (4165 passing / 3 skipped);
   do not lower the
   bar to a count).
   Don't lower the `coverage.thresholds` in `vitest.config.ts` to unblock a

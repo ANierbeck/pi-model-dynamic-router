@@ -11,7 +11,10 @@
   fewer than half of the count of the last good scrape, is stale: the scan logs
   a warning that names the column and the models page
   (`leaderboard_models_url`), and every profile that lacks the column keeps its
-  stored value for it. `/router status` shows a `Capability columns:`
+  stored value for it. A column that keeps delivering some values but stays
+  stale for three scrapes in a row is treated as really shrunk: its baseline
+  resets and the scan logs that once. With `leaderboard_models_url` unset (off
+  on purpose) the check does not run. `/router status` shows a `Capability columns:`
   line with each column's profile count and the date of its last good fill, or
   `STALE since <date>`. The state is persisted as `capability_column_fill` in
   the scan cache.

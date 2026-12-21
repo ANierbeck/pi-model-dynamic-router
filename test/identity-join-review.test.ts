@@ -100,9 +100,8 @@ describe('I1: an unreadable id map is a degraded scrape', () => {
     await createScanRunner(makeRt(cache)).scan(false);
     // not degraded: the version-bump purge runs
     expect(cache.gdpval_scores).not.toHaveProperty('old-real-slug');
-    // but the capability columns come from the models page: without it the
-    // scrape has no fresh profiles, so the stamp waits for a scan that has them
-    expect(cache.scrape_version).toBe(SCRAPE_VERSION - 1);
+    // switched off on purpose: the missing capability profiles do not hold the stamp back
+    expect(cache.scrape_version).toBe(SCRAPE_VERSION);
   });
 });
 

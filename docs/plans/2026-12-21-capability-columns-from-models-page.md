@@ -28,7 +28,7 @@ column stops being filled.
 **What the data says** (research note §1, §4; all measured 2026-12-21):
 
 - The AA models leaderboard (`leaderboard_models_url`, already fetched on
-  every scan for the id map — **no new request**) carries 320 records with
+  every AA scrape for the id map — **no new request**) carries 320 records with
   `release.slug`, `suffix` (effort variant) and a generic `scores` map keyed
   by evaluation id: `aa-briefcase` (193 records), `terminalbench-4-1` (189),
   `frontiercode-2-0` (158), `hle-diamond` (184), `omniscience`, plus
@@ -59,7 +59,7 @@ column stops being filled.
    annotates evaluations, never models).
 3. **One value per slug for now.** The persisted profile keeps today's shape
    (`capability_profiles[slug] = {briefcase, coding, reasoning}`) and takes
-   the highest variant, like the GDPval persist path. The per-level values
+   the maximum per column across the model's variants, like the GDPval persist path. The per-level values
    in the records are what the effort-aware plan
    ([`2026-12-21-effort-aware-benchmark.md`](2026-12-21-effort-aware-benchmark.md))
    will consume; it replaces its "27 records, no per-level values" known
@@ -71,7 +71,10 @@ column stops being filled.
    (a scraped profile replaces the stored one whole), so the scan first
    copies the stored value of a stale column into every scraped profile that
    lacks it — logs a warning naming the column and the page, and `/router status` shows the column as stale with the date of its
-   last good fill. This is the piece that would have caught both incidents.
+   last good fill. A column that keeps delivering some values but stays stale
+   for three scrapes in a row has really shrunk: its baseline resets to what
+   arrives (one info line); a column that delivers nothing never resets. This
+   is the piece that would have caught both incidents.
    Check first whether `src/scan-sanity.ts` is the right home.
 5. **Fixture from the live payload.** The test fixture is a trimmed copy of
    the real models page (records + catalog), captured 2026-12-21, so the
@@ -134,8 +137,7 @@ column stops being filled.
 **Verified against:** `main` at `003c90d`; live AA pages fetched 2026-12-21
 (GDPval page 20:57, models leaderboard evening); research note
 [`2026-12-21-benchmark-source-selection.md`](../research/2026-12-21-benchmark-source-selection.md).
-Not checked: the `frontiercode-2-0` value scale, the retention aging of the
-stale profiles (step 0), whether record order or the catalog format is stable
+Not checked: the `frontiercode-2-0` value scale, whether record order or the catalog format is stable
 across days (one snapshot), and when AA moved the fields off the GDPval page.
 Related: [`2026-10-04-aa-multi-benchmark-sourcing.md`](2026-10-04-aa-multi-benchmark-sourcing.md)
 (introduced the columns), [`2026-12-21-gdpval-identity-join.md`](2026-12-21-gdpval-identity-join.md),
