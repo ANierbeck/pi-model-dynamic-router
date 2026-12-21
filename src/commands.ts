@@ -126,6 +126,8 @@ interface CommandDeps {
   ) => { models: { ref: string; limited: boolean; rank: number; why?: string }[]; total: number };
   readonly getUsage: (ref: string, days: number) => number;
   readonly isLimited: (ref: string) => boolean;
+  /** The AA models page the capability columns come from; empty = switched off. */
+  readonly LEADERBOARD_MODELS_URL?: string | undefined;
   readonly limitSecs: (ref: string) => number;
   readonly load: () => void;
   readonly lookupPrice: (
@@ -1919,7 +1921,11 @@ export function createCommands(rt: CommandDeps): void {
           if (scrapeLast) lines.push(`│ ${formatScrapeSummary(scrapeLast)}`);
           // Per capability column: filled, or frozen since its last good fill
           // (src/capability-drift.ts) — the dead-column signal of 2026-10-04 and 2026-12-21.
-          if (columnFill) lines.push(`│ ${columnFill}`);
+          // With the page switched off the scan neither writes nor clears the state,
+          // so the shown fill may be old: say so.
+          if (columnFill) {
+            lines.push(`│ ${columnFill}${rt.LEADERBOARD_MODELS_URL ? '' : ' (models page off)'}`);
+          }
           if (refusal) {
             lines.push(
               `│ ⚠ last automatic scan refused: ${refusal.survivors} models vs ${refusal.previous} before. ` +

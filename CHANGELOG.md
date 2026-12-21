@@ -16,7 +16,8 @@
   resets and the scan logs that once. With `leaderboard_models_url` unset (off
   on purpose) the check does not run. `/router status` shows a `Capability columns:`
   line with each column's profile count and the date of its last good fill, or
-  `STALE since <date>`. The state is persisted as `capability_column_fill` in
+  `STALE since <date>`; with the URL unset the line ends in `(models page off)`,
+  because the scan then leaves an old state untouched. The state is persisted as `capability_column_fill` in
   the scan cache.
   (`docs/plans/2026-12-21-capability-columns-from-models-page.md`)
 

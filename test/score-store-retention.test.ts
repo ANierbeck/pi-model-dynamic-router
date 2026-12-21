@@ -285,8 +285,13 @@ describe('/router status shows the last scrape diff', () => {
 });
 
 describe('/router status shows the capability column fill', () => {
-  const statusOf = async (capability_column_fill?: unknown): Promise<string> => {
+  const MODELS_PAGE_URL = 'https://aa.test/models';
+  const statusOf = async (
+    capability_column_fill?: unknown,
+    LEADERBOARD_MODELS_URL: string | undefined = MODELS_PAGE_URL
+  ): Promise<string> => {
     const def = registerRouterCommand({
+      LEADERBOARD_MODELS_URL,
       cache: { ...(capability_column_fill ? { capability_column_fill } : {}) },
       rateLimitManager: { getLimits: () => new Map() },
       isLimited: () => false,
@@ -311,6 +316,17 @@ describe('/router status shows the capability column fill', () => {
       '│ Capability columns: briefcase ok (120 profiles, 2026-12-21), coding STALE since 2026-12-01, reasoning STALE since never filled'
     );
     expect(out).not.toContain('briefcase STALE');
+  });
+
+  it('says the models page is off when no URL is configured, and only then', async () => {
+    const fill = {
+      briefcase: { count: 120, last_good_at: '2026-12-21T08:58:00.000Z', stale: false },
+    };
+    const off = await statusOf(fill, '');
+    expect(off.split('\n')).toContain(
+      '│ Capability columns: briefcase ok (120 profiles, 2026-12-21) (models page off)'
+    );
+    expect(await statusOf(fill)).not.toContain('models page off'); // positive control: URL set
   });
 
   it('prints nothing about the columns while no state exists yet', async () => {

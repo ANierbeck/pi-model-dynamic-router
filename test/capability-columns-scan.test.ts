@@ -240,6 +240,29 @@ describe('scan(): a stale column keeps its stored values per row', () => {
   });
 });
 
+describe('scan(): carried values do not count as a fresh scrape', () => {
+  it('keeps the stored reasoning but leaves the scrape version unstamped when the reasoning inputs vanish', async () => {
+    const slugs = ['alpha-one', 'beta-two'];
+    const page = modelsPagePayload(slugs.map((s, i) => [s, 1000 + i]));
+    const cache = freshCache();
+    stubPages([], page);
+    await createScanRunner(makeRt(cache, undefined, MODELS_URL)).scan(true);
+    const storedReasoning = slugs.map((s) => cache.capability_profiles?.[s]?.reasoning);
+    expect(cache.scrape_version).toBe(SCRAPE_VERSION); // positive control: the full page stamps
+    expect(storedReasoning.every((v) => typeof v === 'number')).toBe(true);
+
+    cache.scrape_version = SCRAPE_VERSION - 1;
+    // briefcase and coding still arrive; the reasoning input hle-diamond is renamed
+    stubPages([], page.replaceAll('hle-diamond', 'hle-diamond-renamed'));
+    await createScanRunner(makeRt(cache, undefined, MODELS_URL)).scan(true);
+
+    expect(cache.capability_column_fill?.reasoning.stale).toBe(true);
+    expect(slugs.map((s) => cache.capability_profiles?.[s]?.reasoning)).toEqual(storedReasoning);
+    expect(slugs.map((s) => cache.capability_profiles?.[s]?.briefcase)).toEqual([1000, 1001]);
+    expect(cache.scrape_version).toBe(SCRAPE_VERSION - 1);
+  });
+});
+
 describe('scan(): a deliberately unset leaderboard_models_url is not a failure', () => {
   it('writes no drift state, warns about no column and still stamps the scrape', async () => {
     const cache = freshCache();

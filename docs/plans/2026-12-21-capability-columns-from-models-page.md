@@ -66,8 +66,8 @@ column stops being filled.
    limit with this finding. Out of scope here.
 4. **A drift alarm per column.** Whenever the AA scrape runs (first scan of
    a cache, a version bump, `/router scan`), count the profiles each column
-   received. When a column drops to 0, or below half of the count the store
-   held before, the scan keeps the stored values — the retention is per row
+   received. When a column drops to 0, or below half of the count of the last
+   good scrape, the scan keeps the stored values — the retention is per row
    (a scraped profile replaces the stored one whole), so the scan first
    copies the stored value of a stale column into every scraped profile that
    lacks it — logs a warning naming the column and the page, and `/router status` shows the column as stale with the date of its
@@ -137,7 +137,7 @@ column stops being filled.
 **Verified against:** `main` at `003c90d`; live AA pages fetched 2026-12-21
 (GDPval page 20:57, models leaderboard evening); research note
 [`2026-12-21-benchmark-source-selection.md`](../research/2026-12-21-benchmark-source-selection.md).
-Not checked: the `frontiercode-2-0` value scale, whether record order or the catalog format is stable
+Not checked: whether record order or the catalog format is stable
 across days (one snapshot), and when AA moved the fields off the GDPval page.
 Related: [`2026-10-04-aa-multi-benchmark-sourcing.md`](2026-10-04-aa-multi-benchmark-sourcing.md)
 (introduced the columns), [`2026-12-21-gdpval-identity-join.md`](2026-12-21-gdpval-identity-join.md),
