@@ -64,11 +64,14 @@ function readJsonObject(text: string, start: number): ParsedObject | null {
     }
     if (ch === '"') inString = true;
     else if (ch === '{') depth++;
-    else if (ch === '}' && --depth === 0) {
-      try {
-        return { value: JSON.parse(text.slice(start, i + 1)), end: i + 1 };
-      } catch {
-        return null;
+    else if (ch === '}') {
+      depth--;
+      if (depth === 0) {
+        try {
+          return { value: JSON.parse(text.slice(start, i + 1)), end: i + 1 };
+        } catch {
+          return null;
+        }
       }
     }
   }

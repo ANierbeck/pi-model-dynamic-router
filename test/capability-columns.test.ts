@@ -20,6 +20,8 @@ const catalog = extractEvaluationCatalog(PAGE);
 const bySlug = (slug: string): ModelsPageRecord[] => records.filter((r) => r.slug === slug);
 
 const round2 = (n: number): number => Math.round(n * 100) / 100;
+// Fixture pin of the 2026-12-21 catalog (not a copy of the production rule): the
+// three non-deprecated evaluations the page tags as coding for the Intelligence Index.
 const CODING_IDS = ['terminalbench-4-1', 'frontiercode-2-0', 'terminal-bench-science'];
 const maxOf = (values: number[]): number => Math.max(...values);
 
@@ -74,6 +76,7 @@ describe('buildCapabilityProfiles: the fixture', () => {
   });
 
   it('the catalog rule picks exactly the three non-deprecated coding evaluations of the page', () => {
+    // The filter is spelled out here on purpose; CODING_IDS is the pin of the page.
     const picked = Object.values(catalog)
       .filter(
         (e) =>
@@ -113,7 +116,7 @@ describe('buildCapabilityProfiles: the fixture', () => {
 describe('buildCapabilityProfiles: columns', () => {
   const cat = { 'coding-a': evaluation('coding-a') };
 
-  it('briefcase is the Elo score as is, only when finite and positive', () => {
+  it('briefcase is the Elo score as is, only when positive', () => {
     const out = buildCapabilityProfiles(
       [
         rec({ slug: 'ok', scores: { 'aa-briefcase': 1500.5 } }),
@@ -231,6 +234,17 @@ describe('buildCapabilityProfiles: columns', () => {
   });
 });
 
+describe('buildCapabilityProfiles: score lookup', () => {
+  it('ignores an evaluation id that is only inherited by a plain-object scores map', () => {
+    // The parser hands out prototype-free maps, but ModelsPageRecord is typed as a
+    // plain Record: `toString` is not an own score here and must not reach Math.max.
+    const c = { 'coding-a': evaluation('coding-a'), toString: evaluation('toString') };
+    const plain = rec({ slug: 'p', scores: { 'coding-a': 0.5 } });
+    expect(Object.getPrototypeOf(plain.scores)).toBe(Object.prototype);
+    expect(buildCapabilityProfiles([plain], c)).toEqual({ p: { coding: 1500 } });
+  });
+});
+
 describe('buildCapabilityProfiles: slugs and variants', () => {
   const cat = { 'coding-a': evaluation('coding-a') };
 
@@ -302,11 +316,18 @@ describe('buildCapabilityProfiles: hostile slugs', () => {
   const cat = { 'coding-a': evaluation('coding-a') };
   const columns = ['briefcase', 'coding', 'reasoning'];
   const scores = { 'aa-briefcase': 1000, 'coding-a': 0.5 };
+  // The shared built-ins the probes check, and the afterEach cleans.
+  const targets: Record<string, unknown>[] = [
+    Object.prototype,
+    Object as unknown as Record<string, unknown>,
+    Function.prototype,
+    Object.prototype.toString as unknown as Record<string, unknown>,
+  ];
 
   // A failing run must not leave the columns on shared built-ins behind.
   afterEach(() => {
-    for (const target of [Object.prototype, Object, Function.prototype]) {
-      for (const column of columns) delete (target as Record<string, unknown>)[column];
+    for (const target of targets) {
+      for (const column of columns) delete target[column];
     }
   });
 
@@ -337,11 +358,8 @@ describe('buildCapabilityProfiles: hostile slugs', () => {
       briefcase: 1000,
       coding: 1500,
     });
-    for (const column of columns) {
-      expect((Object as unknown as Record<string, unknown>)[column]).toBeUndefined();
-      expect(
-        (Object.prototype.toString as unknown as Record<string, unknown>)[column]
-      ).toBeUndefined();
+    for (const target of targets) {
+      for (const column of columns) expect(target[column]).toBeUndefined();
     }
     expect(JSON.parse(JSON.stringify(out))).toEqual({
       constructor: { briefcase: 1000, coding: 1500 },

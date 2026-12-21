@@ -47,13 +47,22 @@ function codingEvaluationIds(catalog: Record<string, EvaluationInfo>): string[] 
     .map((e) => e.id);
 }
 
+// An own score only: the parser returns prototype-free maps, but the record type
+// is a plain Record, where `scores['toString']` would be an inherited function.
+const scoreOf = (record: ModelsPageRecord, evaluationId: string): number | undefined =>
+  Object.hasOwn(record.scores, evaluationId) ? record.scores[evaluationId] : undefined;
+
 function columnsOf(record: ModelsPageRecord, codingIds: string[]): ColumnValues {
   const values: ColumnValues = {};
 
-  const briefcase = record.scores[BRIEFCASE_EVALUATION];
+  const briefcase = scoreOf(record, BRIEFCASE_EVALUATION);
   if (briefcase !== undefined && briefcase > 0) values.briefcase = briefcase;
 
-  const hleDiamond = record.scores[REASONING_FRACTION_EVALUATION];
+  // Unlike briefcase and coding, 0 is a legitimate value for these three inputs
+  // and is accepted on purpose (measured 2026-12-21: 105/164/184 records carry
+  // the index/omniscience/hle-diamond, none is 0; omniscience is negative for 60
+  // records), so there is no `> 0` check here.
+  const hleDiamond = scoreOf(record, REASONING_FRACTION_EVALUATION);
   if (
     record.intelligenceIndex !== null &&
     record.omniscience !== null &&
@@ -65,7 +74,7 @@ function columnsOf(record: ModelsPageRecord, codingIds: string[]): ColumnValues 
   }
 
   let best = 0;
-  for (const id of codingIds) best = Math.max(best, record.scores[id] ?? 0);
+  for (const id of codingIds) best = Math.max(best, scoreOf(record, id) ?? 0);
   if (best > 0) values.coding = round2(3000 * best);
 
   return values;
@@ -79,31 +88,25 @@ export function buildCapabilityProfiles(
   // A Map, never a plain object: the slug comes from a scraped page, and
   // `profiles['__proto__']` / `['constructor']` on `{}` resolve to inherited
   // objects that the column writes would then mutate process-wide.
-  const best = new Map<string, ColumnValues>();
+  const bySlug = new Map<string, ColumnValues>();
   for (const record of records) {
     if (record.deprecated) continue;
     // `__proto__` cannot be an own key of a plain object; skip it entirely.
     if (record.slug === '__proto__') continue;
     const values = columnsOf(record, codingIds);
-    for (const column of Object.keys(values) as Column[]) {
-      const value = values[column] as number;
-      let profile = best.get(record.slug);
-      if (profile === undefined) {
-        profile = {};
-        best.set(record.slug, profile);
-      }
+    const entries = Object.entries(values) as [Column, number][];
+    if (entries.length === 0) continue;
+    let profile = bySlug.get(record.slug);
+    if (profile === undefined) {
+      profile = {};
+      bySlug.set(record.slug, profile);
+    }
+    for (const [column, value] of entries) {
       const current = profile[column];
       if (current === undefined || value > current) profile[column] = value;
     }
   }
   const profiles: CapabilityProfiles = {};
-  for (const [slug, profile] of best) {
-    Object.defineProperty(profiles, slug, {
-      value: profile,
-      enumerable: true,
-      writable: true,
-      configurable: true,
-    });
-  }
+  for (const [slug, profile] of bySlug) profiles[slug] = profile;
   return profiles;
 }
