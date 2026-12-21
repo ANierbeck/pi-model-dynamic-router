@@ -8,10 +8,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { createScanRunner } from '../src/scan-runner.js';
+import { createScanRunner, SCRAPE_VERSION } from '../src/scan-runner.js';
 import { extractModelsPageRecords } from '../src/aa-models-page.js';
 import * as metricsModule from '../src/metrics.js';
-import { routerLog } from '../src/logger.js';
+import { routerLog, warnLog } from '../src/logger.js';
 import { GDPVAL_URL, MODELS_URL, makeRt, row } from './helpers/score-scrape-world.js';
 import type { Cache } from '../src/types.js';
 
@@ -31,6 +31,7 @@ afterEach(() => {
   globalThis.fetch = originalFetch;
   metricsModule.setCache({ available_models: [] } as any);
   vi.mocked(routerLog).mockClear();
+  vi.mocked(warnLog).mockClear();
 });
 
 /** GDPval page WITHOUT capability fields: scores only. */
@@ -96,5 +97,67 @@ describe('scan(): capability profiles come from the models page', () => {
     await createScanRunner(makeRt(freshCache(), undefined, MODELS_URL)).scan(false);
     expect(requests.filter((u) => u === MODELS_URL)).toHaveLength(1);
     expect(requests.filter((u) => u === GDPVAL_URL)).toHaveLength(1);
+  });
+});
+
+/** Warn-level lines about a stale capability column (visible at the shipped log level). */
+const driftWarnings = (): string[] =>
+  vi
+    .mocked(warnLog)
+    .mock.calls.map((c) => String(c[0]))
+    .filter((l) => /Capability column "/.test(l));
+
+describe('scan(): the capability drift alarm (T4)', () => {
+  it('a healthy scrape stores a fresh fill state for every column and warns about none', async () => {
+    const cache = freshCache();
+    stubPages([], ESCAPED_PAGE);
+    await createScanRunner(makeRt(cache, undefined, MODELS_URL)).scan(true);
+
+    const fill = cache.capability_column_fill;
+    expect(fill).toBeDefined();
+    for (const col of ['briefcase', 'coding', 'reasoning'] as const) {
+      expect(fill?.[col].stale).toBe(false);
+      expect(fill?.[col].count).toBeGreaterThan(0);
+      expect(fill?.[col].last_good_at).not.toBeNull();
+    }
+    expect(driftWarnings()).toEqual([]);
+  });
+
+  it('an unreachable models page after a good scrape keeps the profiles, marks every column stale and warns', async () => {
+    const cache = freshCache();
+    stubPages([], ESCAPED_PAGE);
+    await createScanRunner(makeRt(cache, undefined, MODELS_URL)).scan(true);
+    const good = structuredClone(cache.capability_column_fill);
+    const goodProfiles = structuredClone(cache.capability_profiles);
+    expect(driftWarnings()).toEqual([]); // positive control: the good scrape is silent
+
+    stubPages([], 500);
+    await createScanRunner(makeRt(cache, undefined, MODELS_URL)).scan(true);
+
+    expect(cache.capability_profiles).toEqual(goodProfiles);
+    for (const col of ['briefcase', 'coding', 'reasoning'] as const) {
+      expect(cache.capability_column_fill?.[col]).toEqual({ ...good?.[col], stale: true });
+    }
+    const warnings = driftWarnings();
+    expect(warnings).toHaveLength(3);
+    for (const col of ['briefcase', 'coding', 'reasoning'])
+      expect(warnings.some((w) => w.includes(`"${col}"`))).toBe(true);
+  });
+
+  it('a scan that does not scrape leaves the fill state untouched', async () => {
+    const state = {
+      briefcase: { count: 7, last_good_at: '2026-12-01T00:00:00.000Z', stale: false },
+      coding: { count: 0, last_good_at: null, stale: true },
+      reasoning: { count: 7, last_good_at: '2026-12-01T00:00:00.000Z', stale: false },
+    };
+    const cache = freshCache({
+      gdpval_scraped: true,
+      scrape_version: SCRAPE_VERSION,
+      capability_column_fill: structuredClone(state),
+    });
+    stubPages([], 500);
+    await createScanRunner(makeRt(cache, undefined, MODELS_URL)).scan(false);
+    expect(cache.capability_column_fill).toEqual(state);
+    expect(driftWarnings()).toEqual([]);
   });
 });

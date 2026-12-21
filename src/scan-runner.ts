@@ -9,6 +9,7 @@
 
 import { extractEvaluationCatalog, extractModelsPageRecords } from './aa-models-page.ts';
 import { extractCapabilities } from './capabilities.ts';
+import { assessCapabilityColumns } from './capability-drift.ts';
 import { buildCapabilityProfiles } from './capability-columns.ts';
 import { probeAndCache } from './classifier-cloud-probe.ts';
 import { probeLocalClassifierCandidates } from './classifier-local-probe.ts';
@@ -877,6 +878,7 @@ export function createScanRunner(rt: ScanRunnerDeps): ScanRunner {
           // out, and a shrunken payload drops nothing.
           const scraped: Partial<Record<ScoreStoreName, Record<string, unknown>>> = {};
           let capabilityScrapeFresh = false;
+          let scrapedProfiles: NonNullable<Cache['capability_profiles']> = {};
           try {
             const profiles =
               modelsPageHtml === null
@@ -885,6 +887,7 @@ export function createScanRunner(rt: ScanRunnerDeps): ScanRunner {
                     extractModelsPageRecords(modelsPageHtml),
                     extractEvaluationCatalog(modelsPageHtml)
                   );
+            scrapedProfiles = profiles;
             if (Object.keys(profiles).length) {
               scraped.capability_profiles = profiles;
               // Fresh only when the reasoning column arrived: profiles that
@@ -943,6 +946,17 @@ export function createScanRunner(rt: ScanRunnerDeps): ScanRunner {
             scraped,
             versionBump ? VERSION_BUMP_RETENTION : DEFAULT_SCORE_RETENTION
           );
+          // Drift alarm (docs/plans/2026-12-21-capability-columns-from-models-
+          // page.md, solution 4): the retention above keeps stored values when
+          // a column comes back empty, so a dead column would freeze silently
+          // (2026-10-04, 2026-12-21). Judge what THIS scrape delivered.
+          const drift = assessCapabilityColumns(
+            scrapedProfiles,
+            rt.cache.capability_column_fill,
+            new Date().toISOString()
+          );
+          rt.cache.capability_column_fill = drift.next;
+          for (const warning of drift.warnings) warnLog(warning);
           if (scraped.gdpval_scores) {
             metricsModule.setGdpval(rt.cache.gdpval_scores ?? {});
             rt.cache.gdpval_scraped = true;

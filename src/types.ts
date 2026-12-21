@@ -2,6 +2,7 @@
 // TypeScript type definitions for the pi-model-router
 
 import type { IntegrationConfig } from './integration.ts';
+import type { CapabilityColumnFill } from './capability-drift.ts';
 import type { LastSeen, ScoreStoreName, ScrapeSummary } from './score-store-diff.ts';
 
 // ── Core Types ────────────────────────────────────────────────────────────
@@ -592,6 +593,12 @@ export interface Cache {
   gdpval_estimated?: string[];
   /** The last AA scrape's diff per store, shown in /router status. */
   score_scrape_last?: ScrapeSummary;
+  /**
+   * Per capability column: how many profiles the last good scrape gave it and
+   * whether the latest scrape stopped filling it (src/capability-drift.ts).
+   * Not a score store: a plain state record, replaced by every scraping scan.
+   */
+  capability_column_fill?: CapabilityColumnFill;
   models_cached?: string;
   available_models?: AvailableModel[];
   benchmarks?: Record<string, number>;

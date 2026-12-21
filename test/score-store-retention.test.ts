@@ -284,6 +284,40 @@ describe('/router status shows the last scrape diff', () => {
   });
 });
 
+describe('/router status shows the capability column fill', () => {
+  const statusOf = async (capability_column_fill?: unknown): Promise<string> => {
+    const def = registerRouterCommand({
+      cache: { ...(capability_column_fill ? { capability_column_fill } : {}) },
+      rateLimitManager: { getLimits: () => new Map() },
+      isLimited: () => false,
+      limitSecs: () => 0,
+      getUsage: () => undefined,
+      getTopModels: () => [],
+      getM: () => undefined,
+      costMux: () => 1,
+      pins: new Map(),
+      served: new Map(),
+    });
+    return (await runRouterCommand(def, '')).join('\n');
+  };
+
+  it('shows ok columns with count and date, and stale columns with their last good fill', async () => {
+    const out = await statusOf({
+      briefcase: { count: 120, last_good_at: '2026-12-21T08:58:00.000Z', stale: false },
+      coding: { count: 90, last_good_at: '2026-12-01T10:00:00.000Z', stale: true },
+      reasoning: { count: 0, last_good_at: null, stale: true },
+    });
+    expect(out).toContain('briefcase ok (120 profiles, 2026-12-21)');
+    expect(out).toContain('coding STALE since 2026-12-01');
+    expect(out).toContain('reasoning STALE since never filled');
+    expect(out).not.toContain('briefcase STALE');
+  });
+
+  it('prints nothing about the columns while no state exists yet', async () => {
+    expect(await statusOf()).not.toContain('Capability columns');
+  });
+});
+
 describe('formatScrapeSummary', () => {
   it('names the partial store and its counts', () => {
     const line = formatScrapeSummary({

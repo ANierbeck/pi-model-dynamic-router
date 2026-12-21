@@ -46,6 +46,7 @@ import {
 } from './classifier-local-probe.ts';
 import { isOllamaAvailable } from './ollama-utils.ts';
 import { formatScrapeSummary } from './score-store-diff.ts';
+import { formatCapabilityColumnFill } from './capability-drift.ts';
 import { routerLog } from './logger.ts';
 import * as metricsModule from './metrics.ts';
 import { clearBlocklist, activeBlocks } from './model-blocklist.ts';
@@ -1912,9 +1913,13 @@ export function createCommands(rt: CommandDeps): void {
           // Refused automatic scan (scan sanity check 3)
           const refusal = rt.cache.scan_sanity_refusal;
           const scrapeLast = rt.cache.score_scrape_last;
-          if (refusal || scrapeLast) lines.push('├─ Scan '.padEnd(72, '─'));
+          const columnFill = formatCapabilityColumnFill(rt.cache.capability_column_fill);
+          if (refusal || scrapeLast || columnFill) lines.push('├─ Scan '.padEnd(72, '─'));
           // The last AA scrape's diff (docs/plans/2026-12-21-score-store-retention.md)
           if (scrapeLast) lines.push(`│ ${formatScrapeSummary(scrapeLast)}`);
+          // Per capability column: filled, or frozen since its last good fill
+          // (src/capability-drift.ts) — the dead-column signal of 2026-10-04 and 2026-12-21.
+          if (columnFill) lines.push(`│ ${columnFill}`);
           if (refusal) {
             lines.push(
               `│ ⚠ last automatic scan refused: ${refusal.survivors} models vs ${refusal.previous} before. ` +

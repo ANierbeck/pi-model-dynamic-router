@@ -1,0 +1,76 @@
+// src/capability-drift.ts
+// Per-column drift alarm for the capability columns
+// (docs/plans/2026-12-21-capability-columns-from-models-page.md, solution 4).
+//
+// Incident class: the briefcase/coding/reasoning columns went dead twice
+// (2026-10-04, 2026-12-21) without anyone noticing. The score-store
+// retention (src/score-store-diff.ts) treats an empty scrape as partial and
+// keeps the stored values, so a dead column froze silently. This module
+// turns "a column stopped being filled" into persisted state plus a warning.
+// Pure: no I/O, no clock — the caller passes `nowIso`.
+
+import { CAPABILITY_COLUMNS, type Cache, type CapabilityColumn } from './types.ts';
+
+/** A column drops to stale below this share of the last good profile count. */
+const STALE_BELOW_SHARE = 0.5;
+
+/** What one capability column received from the scrapes. */
+export interface ColumnFill {
+  /** Profiles of the LAST GOOD scrape that carried the column. */
+  count: number;
+  /** When the column was last filled well; null when it never was. */
+  last_good_at: string | null;
+  /** The latest scrape did not fill the column (the stored values are frozen). */
+  stale: boolean;
+}
+export type CapabilityColumnFill = Record<CapabilityColumn, ColumnFill>;
+
+/**
+ * Compares the profiles of THIS scrape with the state of the last good one.
+ * A column is stale when this scrape gave it no value, or fewer than half of
+ * the last good count; a stale column keeps its count and date. The state is
+ * returned, never mutated.
+ */
+export function assessCapabilityColumns(
+  scraped: NonNullable<Cache['capability_profiles']>,
+  previous: CapabilityColumnFill | undefined,
+  nowIso: string
+): { next: CapabilityColumnFill; warnings: string[] } {
+  const profiles = Object.values(scraped);
+  const warnings: string[] = [];
+  const entries = CAPABILITY_COLUMNS.map((column): [CapabilityColumn, ColumnFill] => {
+    const n = profiles.filter((p) => typeof p?.[column] === 'number').length;
+    const before = previous?.[column];
+    const beforeCount = before?.count ?? 0;
+    const lastGood = before?.last_good_at ?? null;
+    if (n === 0 || (beforeCount > 0 && n < beforeCount * STALE_BELOW_SHARE)) {
+      warnings.push(
+        `[scan] Capability column "${column}" is stale: ${n} profile(s) carry it, ${beforeCount} did at the last good scrape (${lastGood ?? 'never filled'}). The stored values stay frozen - check the models page (leaderboard_models_url) and the evaluation catalog rules`
+      );
+      return [column, { count: beforeCount, last_good_at: lastGood, stale: true }];
+    }
+    return [column, { count: n, last_good_at: nowIso, stale: false }];
+  });
+  return { next: Object.fromEntries(entries) as CapabilityColumnFill, warnings };
+}
+
+/**
+ * The /router status line for the persisted state: `ok (<count> profiles,
+ * <date>)` or `STALE since <date | never filled>` per column. Null while no
+ * scrape has recorded a state; a column entry a hand-edited cache damaged is
+ * left out instead of throwing.
+ */
+export function formatCapabilityColumnFill(fill: CapabilityColumnFill | undefined): string | null {
+  if (!fill || typeof fill !== 'object') return null;
+  const parts = CAPABILITY_COLUMNS.flatMap((column) => {
+    const entry: Partial<ColumnFill> | undefined = fill[column];
+    if (!entry || typeof entry !== 'object') return [];
+    const date = typeof entry.last_good_at === 'string' ? entry.last_good_at.slice(0, 10) : null;
+    return [
+      entry.stale
+        ? `${column} STALE since ${date ?? 'never filled'}`
+        : `${column} ok (${entry.count ?? 0} profiles, ${date ?? 'unknown date'})`,
+    ];
+  });
+  return parts.length ? `Capability columns: ${parts.join(', ')}` : null;
+}
