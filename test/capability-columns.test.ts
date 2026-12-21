@@ -166,6 +166,62 @@ describe('buildCapabilityProfiles: columns', () => {
     expect(out).toEqual({ full: { reasoning: round2((30 + 5 + 30) / 3) } });
   });
 
+  it('a record missing one reasoning input gets no reasoning but keeps its other columns', () => {
+    const out = buildCapabilityProfiles(
+      [
+        rec({
+          slug: 'partial',
+          intelligenceIndex: 59.4,
+          omniscience: 53.5,
+          scores: { 'aa-briefcase': 1610.19, 'coding-a': 0.5 },
+        }),
+        rec({
+          slug: 'full',
+          intelligenceIndex: 59.4,
+          omniscience: 53.5,
+          scores: { 'aa-briefcase': 1610.19, 'coding-a': 0.5, 'hle-diamond': 0.6 },
+        }),
+      ],
+      cat
+    );
+    expect(out['partial']).toEqual({ briefcase: 1610.19, coding: 1500 });
+    expect(out['full']).toEqual({
+      briefcase: 1610.19,
+      coding: 1500,
+      reasoning: round2((59.4 + 53.5 + 60) / 3),
+    });
+  });
+
+  it('a negative omniscience is data, not absence', () => {
+    const out = buildCapabilityProfiles(
+      [
+        rec({
+          slug: 'neg',
+          intelligenceIndex: 20,
+          omniscience: -8,
+          scores: { 'hle-diamond': 0.2 },
+        }),
+      ],
+      cat
+    );
+    expect(out['neg']).toEqual({ reasoning: 10.67 }); // (20 - 8 + 20) / 3
+  });
+
+  it('a measured 0 on all three reasoning inputs is data: reasoning 0, not "no value"', () => {
+    const out = buildCapabilityProfiles(
+      [
+        rec({
+          slug: 'zeros',
+          intelligenceIndex: 0,
+          omniscience: 0,
+          scores: { 'hle-diamond': 0 },
+        }),
+      ],
+      cat
+    );
+    expect(out['zeros']).toEqual({ reasoning: 0 });
+  });
+
   it('coding is 3000 times the best catalog-rule evaluation, rounded to two decimals', () => {
     const out = buildCapabilityProfiles(
       [rec({ slug: 'c', scores: { 'coding-a': 0.55, 'not-coding': 0.9 } })],

@@ -1,7 +1,9 @@
 // src/aa-models-page.ts
 // Pure parser for the Artificial Analysis models leaderboard page (no I/O, no
 // clock). The page is a Next.js RSC payload; callers hand it over AFTER
-// `html.replace(/\\"/g, '"')`, the same contract as extractCapabilityProfiles.
+// `html.replace(/\\"/g, '"')`, the contract scan() applies to the AA pages. The
+// capability columns are built from these records by `buildCapabilityProfiles`
+// (src/capability-columns.ts).
 // A name that itself contained an escaped quote leaves a stray backslash after
 // that replace, so the record's JSON desyncs; such a record fails closed (it
 // is dropped, its neighbours are unaffected).
