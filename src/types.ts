@@ -20,6 +20,7 @@ export function isCapabilityColumn(value: unknown): value is CapabilityColumn {
 
 export interface Defaults {
   gdpval_url: string;
+  leaderboard_models_url: string;
   backoff_minutes: number[];
   soft_backoff_ms: number[];
   cost_mux_at_hit: number;
