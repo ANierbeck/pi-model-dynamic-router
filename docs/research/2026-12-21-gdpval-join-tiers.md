@@ -143,12 +143,16 @@ the real 2026-12-21 page (46) versus (b) the rows of the new join (278), then
   own row instead of `inkling`. New real rows now exist for models that had no
   score (`llama-4-maverick/scout`, `gpt-4o`, `lfm2-5-2-6b`), all with negative
   or near-zero Elo — correctly ranked last.
-- **5 refs go from positive to negative:** `mistral-small-3.1/3.2` and
-  `mistral-small-latest` (478 → −185.35, the AA value of the current page,
-  signed Elo) and `qwen3-14b` / `qwen3-vl-8b` (the wrong 1081 → their real
-  negative rows). Such a model falls below every group floor (`standard` 300).
-  That is AA's data, not a join artefact, but it is a routing change the first
-  scan after the merge will make. Owner decision: none needed unless a
-  Mistral Small should be kept in `standard` by a `gdpval_builtin` entry.
+- **2 refs go from positive to negative:** `qwen/qwen3-14b` and
+  `qwen3-vl-8b-instruct` (the wrong 1081 of `qwen3-8-27b` → their own real rows
+  −14.8 / −38.7). `mistral-small-3.1/3.2` and `mistral-small-latest` do
+  **not** change in production: AA's current value is negative (3.2: −185.35,
+  3.1: 386.6), but `gdpval_builtin` pins them at 478 / 421 and builtins win
+  over scraped values in `setCache`. (The first version of this section said
+  five refs, including the Mistral Smalls; that replay called `setGdpval`
+  after `setCache`, which wiped the builtins — the order the scan does NOT
+  use. Corrected the same day.) The builtins date from 2026-06 and are
+  possibly on an older AA scale; AA anchors the v2.1 scale on one reference
+  model, so values are not comparable across versions.
 - Not checked: the effect on each group's final ranking, only on the score and
   slug of each ref.
