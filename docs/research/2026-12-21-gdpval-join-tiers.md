@@ -108,14 +108,18 @@ slugs, among them the derived `ministral-3-14b`, `ministral-3-8b`,
   the same ("LLM matcher could not match ... ministral-14b-2512, ...",
   2026-11-24 and again 2026-12-21). The J0 test above succeeded because it
   showed the model all 323 names, not the top-5 candidates.
-- 8 of the 13 are resolvable (3 dated Ministral ids, `mistral-large-2512` and
-  the four `-latest` aliases of them); 5 are not on AA at all (`voxtral-small`
+- 8 of the 13 have an AA row (3 dated Ministral ids, `mistral-large-2512` and
+  the four `-latest` aliases of them) — **but all 8 are excluded on purpose** by
+  explicit `null` entries in `model-map.yaml` / `shouldExclude`, and their
+  scores (39–430) lie below the group floors; see the withdrawn plan; 5 are not on AA at all (`voxtral-small`
   x2, `mistral-5-0-flash`, `mistral-5-0-nano`, `mistral-vibe-cli-latest`).
 
-That is a different problem from the identity join, so it has its own plan:
-[`2026-12-21-unscored-pi-models.md`](../plans/2026-12-21-unscored-pi-models.md).
+That was written up as its own plan,
+[`2026-12-21-unscored-pi-models.md`](../plans/2026-12-21-unscored-pi-models.md),
+and withdrawn the same day after the map check above showed no benefit.
 
 ## 5. Decision input for the owner (decision 3 of the identity-join plan)
 
 The LLM tier is worth having (3 of 3, no false positive), but not through the
-raw store: it needs the candidate pool widened. Moved to the plan above.
+raw store: it would need the candidate pool widened. That has no effect on the
+models measured here (see §4), so it is not pursued.

@@ -1,10 +1,43 @@
 # Pi models the matcher can resolve stay unscored
 
-**Status:** proposed (2026-12-21). Related:
+**Status:** withdrawn (2026-12-21) — measured: it would change nothing for
+the models it was written for (see "Why withdrawn"). Nothing was implemented.
+Related:
 [`2026-12-21-gdpval-identity-join.md`](2026-12-21-gdpval-identity-join.md)
 (step J3 of that plan was dropped in favour of this one),
 [`2026-12-21-score-sources-for-new-models.md`](2026-12-21-score-sources-for-new-models.md)
 (models AA has not benchmarked at all — not this problem).
+
+## Why withdrawn
+
+The owner's condition on 2026-12-21 was "implement it if it really brings
+something". It does not, for these reasons (all measured on the replayed J1
+scrape and the real `model-map.yaml`):
+
+- **The eight models are excluded on purpose, before any matching.**
+  `model-map.yaml` maps `ministral-3b/8b/14b-{2512,latest}` and
+  `mistral-large-{2512,latest}` to an explicit `null` (stage 0 of
+  `resolveSlug`, which beats the LLM match, the cache and the algorithmic
+  matcher), and `shouldExclude` drops the small Ministral sizes by shape. A
+  better candidate list or an alias rule is never reached for them.
+- **Their scores would be far below the floors anyway.** AA lists Ministral 3
+  3B / 8B / 14B at 39 / 224 / 257 and Mistral Large 3 at 430; the group floors
+  are 300 (`standard`), 1600 (`design`) and 1630 (`code_complex`). Only
+  Mistral Large 3 would clear a floor (`standard`, 300), and Mistral Large 4
+  is already in the pool.
+- **The 5 remaining unscored models are not on AA** (not this problem).
+- **The rest of the unscored set** (206 of 510 Pi models, almost all
+  OpenRouter long tail) was not shown to profit: the relaxed candidates were
+  not built, so no gain was measured there. A claim "it helps" would be a guess.
+
+The map's comments ("not benchmarked") date from 2026-08-14 (`225c7e3`) and
+are out of date for these rows — AA has them now. That is a one-line owner
+decision on the map, not a code change, and not recommended: the scores
+would not make any of these models routable.
+
+The earlier text of this plan said "eight of them DO have an AA row" as if
+that were a defect. That was true of the AA page but missed the explicit
+`null` entries; the original problem statement is kept below as history.
 
 ## Problem
 
