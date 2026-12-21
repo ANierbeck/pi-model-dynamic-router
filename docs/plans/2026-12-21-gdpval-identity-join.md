@@ -69,7 +69,7 @@ depends on what the page happens to embed.
    categories) and has no name-matching task. Step J0 below measures whether
    the LLM adds anything before it is wired.
 
-Steps: J0 — offline evaluation on the raw rows against the restored store as
+Steps: J0 — **done 2026-12-21, see [`docs/research/2026-12-21-gdpval-join-tiers.md`](../research/2026-12-21-gdpval-join-tiers.md): the cascade leaves no row unjoined, the id map agrees on 96 %, derived names on 88 %, the LLM found 3 of 3 real matches with no false positive; J3 is go** — offline evaluation on the raw rows against the restored store as
 ground truth (derived slug vs id map vs the existing LLM matcher, counted per
 tier) → `docs/research/`; J1 — id capture, signed Elo, id map, derived slugs,
 drop count log; J2 — raw store; J3 — matcher reads the raw store (only if J0
