@@ -5,7 +5,7 @@
 // and the evaluation catalog, one profile per slug, best effort variant wins.
 // The fixture is the trimmed real page of 2026-12-21 (see aa-models-page.test).
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, afterEach } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { extractEvaluationCatalog, extractModelsPageRecords } from '../src/aa-models-page.js';
@@ -295,5 +295,57 @@ describe('buildCapabilityProfiles: slugs and variants', () => {
 
   it('returns {} for no records', () => {
     expect(buildCapabilityProfiles([], cat)).toEqual({});
+  });
+});
+
+describe('buildCapabilityProfiles: hostile slugs', () => {
+  const cat = { 'coding-a': evaluation('coding-a') };
+  const columns = ['briefcase', 'coding', 'reasoning'];
+  const scores = { 'aa-briefcase': 1000, 'coding-a': 0.5 };
+
+  // A failing run must not leave the columns on shared built-ins behind.
+  afterEach(() => {
+    for (const target of [Object.prototype, Object, Function.prototype]) {
+      for (const column of columns) delete (target as Record<string, unknown>)[column];
+    }
+  });
+
+  it('a __proto__ slug never writes onto Object.prototype and yields no entry', () => {
+    const out = buildCapabilityProfiles(
+      [rec({ slug: '__proto__', scores }), rec({ slug: 'safe', scores: { 'aa-briefcase': 5 } })],
+      cat
+    );
+    const probe = {} as Record<string, unknown>;
+    for (const column of columns) expect(probe[column]).toBeUndefined();
+    expect(Object.prototype.hasOwnProperty.call(out, '__proto__')).toBe(false);
+    expect(Object.keys(out)).toEqual(['safe']);
+    expect(Object.getPrototypeOf(out)).toBe(Object.prototype);
+  });
+
+  it('constructor and toString slugs get a normal own entry, built-ins stay untouched', () => {
+    const out = buildCapabilityProfiles(
+      [rec({ slug: 'constructor', scores }), rec({ slug: 'toString', scores })],
+      cat
+    );
+    expect(Object.prototype.hasOwnProperty.call(out, 'constructor')).toBe(true);
+    expect(Object.prototype.hasOwnProperty.call(out, 'toString')).toBe(true);
+    expect(Object.getOwnPropertyDescriptor(out, 'constructor')?.value).toEqual({
+      briefcase: 1000,
+      coding: 1500,
+    });
+    expect(Object.getOwnPropertyDescriptor(out, 'toString')?.value).toEqual({
+      briefcase: 1000,
+      coding: 1500,
+    });
+    for (const column of columns) {
+      expect((Object as unknown as Record<string, unknown>)[column]).toBeUndefined();
+      expect(
+        (Object.prototype.toString as unknown as Record<string, unknown>)[column]
+      ).toBeUndefined();
+    }
+    expect(JSON.parse(JSON.stringify(out))).toEqual({
+      constructor: { briefcase: 1000, coding: 1500 },
+      toString: { briefcase: 1000, coding: 1500 },
+    });
   });
 });

@@ -76,15 +76,34 @@ export function buildCapabilityProfiles(
   catalog: Record<string, EvaluationInfo>
 ): CapabilityProfiles {
   const codingIds = codingEvaluationIds(catalog);
-  const profiles: CapabilityProfiles = {};
+  // A Map, never a plain object: the slug comes from a scraped page, and
+  // `profiles['__proto__']` / `['constructor']` on `{}` resolve to inherited
+  // objects that the column writes would then mutate process-wide.
+  const best = new Map<string, ColumnValues>();
   for (const record of records) {
     if (record.deprecated) continue;
+    // `__proto__` cannot be an own key of a plain object; skip it entirely.
+    if (record.slug === '__proto__') continue;
     const values = columnsOf(record, codingIds);
     for (const column of Object.keys(values) as Column[]) {
       const value = values[column] as number;
-      const profile = (profiles[record.slug] ??= {});
-      if (profile[column] === undefined || value > profile[column]) profile[column] = value;
+      let profile = best.get(record.slug);
+      if (profile === undefined) {
+        profile = {};
+        best.set(record.slug, profile);
+      }
+      const current = profile[column];
+      if (current === undefined || value > current) profile[column] = value;
     }
+  }
+  const profiles: CapabilityProfiles = {};
+  for (const [slug, profile] of best) {
+    Object.defineProperty(profiles, slug, {
+      value: profile,
+      enumerable: true,
+      writable: true,
+      configurable: true,
+    });
   }
   return profiles;
 }
