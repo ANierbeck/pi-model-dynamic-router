@@ -1,12 +1,13 @@
 # Score new models the router cannot rate today
 
-**Status:** approved conditionally (2026-12-21) — the owner approves it once
-the root cause is found and a better source is identified; both were reported
-the same day (research note §2, the identity-join plan) and await the owner's
-confirmation. Open decisions below. Depends on
+**Status:** approved (2026-12-21) by the owner. Decision 1 taken the same
+day: **no AA account and no API key** — the Free API source (step S5) is
+dropped, the leaderboard payload is the only source. Open decisions below.
+Depends on
 [`2026-12-21-score-store-retention.md`](2026-12-21-score-store-retention.md):
 a second source must not be able to wipe what the first one delivered, so that
-plan's diff mechanism lands first.
+plan's diff mechanism lands first. The identity join it builds on is its own
+plan, [`2026-12-21-gdpval-identity-join.md`](2026-12-21-gdpval-identity-join.md).
 
 **Problem:** A model that Pi already serves can have no score in the router,
 and then it never takes part in routing. The Mistral bridge registers
@@ -34,14 +35,14 @@ let the router use it for models the GDPval source does not rate.
 1. **One normalized row**, source-agnostic: `{slug, name, creator,
    intelligence_index, context_window?, price_in?, price_out?, variant?}`.
    Everything downstream reads this row, never a source's raw shape.
-2. **Source order (decision 1).** (a) The public leaderboard payload
+2. **Source (decision 1, taken: no key).** The public leaderboard payload
    (`/leaderboards/models`): no key, one fetch, 309 records / 214 slugs,
    carries the context window — and is the same fragility class as today's
    scrape, so it gets a trimmed fixture from the real page and a
-   "payload drifted" log line like the existing extractors. (b) The official
-   Free API (`GET /api/v2/language/models/free`): schema-stable, needs a key,
-   100 requests per 24 h, attribution required, **no context window**. Use (b)
-   when a key is configured, (a) otherwise.
+   "payload drifted" log line like the existing extractors. The official Free
+   API (`/api/v2/language/models/free`) needs an account and a key and is
+   **not used** (owner: no key, none wanted); the normalized row of step 1
+   keeps a second source possible later without rework.
 3. **Store** the rows as `aa_models` in the scan cache through the retention
    plan's diff module — no wholesale replace.
 4. **Identity.** Match AA's `release.slug` to the Pi model id with the
@@ -72,8 +73,8 @@ Steps, each red-first where it is code:
   model).
 - [ ] S3 — Store `aa_models` via the retention plan's diff; shrink guard applies.
 - [ ] S4 — The axis use chosen in decision 2 (column and/or estimate).
-- [ ] S5 — Free-API source behind a configured key; same row, same store.
-- [ ] S6 — README attribution, `/router status` line, CHANGELOG.
+- ~~S5 — Free-API source~~ — dropped (owner decision 2026-12-21: no key).
+- [ ] S5 — README attribution, `/router status` line, CHANGELOG.
 
 Out of scope: the Pro API (paid; would carry `gdpval_aa_elo` directly); how
 *felt* quality ranks models (own plan); who owns the context window — the
@@ -83,15 +84,14 @@ changed here.
 
 **Open decisions (owner):**
 
-1. **Source order.** Recommendation: leaderboard payload first (works for every
-   user without an account, S2–S4), Free API as the key-based second step (S5).
-   Needs from you: whether you have, or want, an AA account and key; the router
-   would read it like the other keys (credential command), not from a file.
+1. ~~Source order~~ — **decided 2026-12-21:** leaderboard payload only, no
+   account, no key.
 2. **Axis use, A or B.** Recommendation: decide after S1. If the correlation is
    strong, ship both; if not, A only. Either way an estimated score is never
    shown as a measured one.
-3. **Attribution wording** — AA requires attribution for the API; for the page
-   payload their Terms of Use were not read in full (see below).
+3. **Attribution and terms.** AA requires attribution for its API (not used
+   now); for the page payload their Terms of Use were not read in full (see
+   below) — read them before S2 ships.
 4. **Variant mapping.** Which AA effort variant stands for a Pi model — the one
    whose name matches the Pi model's reasoning setting, or the highest? Needs
    one example from you (Mistral 5 Flash is "Max" on AA; Pi lists plain
