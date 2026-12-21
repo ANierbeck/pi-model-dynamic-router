@@ -88,9 +88,34 @@ Findings:
   test (J3) must pin the validation (answers outside the known row names are
   discarded) rather than trust the model.
 
-## 4. Decision input for the owner
+## 4. After J1: the matcher already sees the derived rows — the gap is elsewhere
 
-Decision 3 of the identity-join plan (wire the LLM tier only if it adds
-something): **it does** — 3 of 3 real matches found, 0 false positives on 6
-traps. Recommendation: wire it (J3) on the raw store, with the matcher's
-existing validation; Laya stays out.
+Measured on the replayed scrape (the store after the first J1 scan holds 492
+slugs, among them the derived `ministral-3-14b`, `ministral-3-8b`,
+`ministral-3-3b`, `mistral-large-3`):
+
+- The 13 unscored non-OpenRouter Pi models stay 13: the derived slugs do not
+  change a single `lookupGdp` result, because the Pi ids (`ministral-14b-2512`)
+  do not token-match AA's slugs (`ministral-3-14b`).
+- The LLM matcher gets the derived slugs anyway — they are keys of
+  `gdpval_scores`, which is its candidate pool — so reading the raw store adds
+  nothing but the display label (`slugToLabel` already yields the same text).
+  **Step J3 is redundant and is dropped.**
+- What starves the matcher is the candidate pre-filter. For
+  `mistral/ministral-14b-2512` `candidateSlugs` returns `[]`: its rule 2
+  (the first number must match) compares `[14, 2512]` with `[3, 14]` and
+  vetoes `ministral-3-14b`, so the LLM is never asked. The router log says
+  the same ("LLM matcher could not match ... ministral-14b-2512, ...",
+  2026-11-24 and again 2026-12-21). The J0 test above succeeded because it
+  showed the model all 323 names, not the top-5 candidates.
+- 8 of the 13 are resolvable (3 dated Ministral ids, `mistral-large-2512` and
+  the four `-latest` aliases of them); 5 are not on AA at all (`voxtral-small`
+  x2, `mistral-5-0-flash`, `mistral-5-0-nano`, `mistral-vibe-cli-latest`).
+
+That is a different problem from the identity join, so it has its own plan:
+[`2026-12-21-unscored-pi-models.md`](../plans/2026-12-21-unscored-pi-models.md).
+
+## 5. Decision input for the owner (decision 3 of the identity-join plan)
+
+The LLM tier is worth having (3 of 3, no false positive), but not through the
+raw store: it needs the candidate pool widened. Moved to the plan above.

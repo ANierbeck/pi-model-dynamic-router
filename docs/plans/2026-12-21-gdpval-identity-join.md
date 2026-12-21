@@ -72,8 +72,10 @@ depends on what the page happens to embed.
 Steps: J0 — **done 2026-12-21, see [`docs/research/2026-12-21-gdpval-join-tiers.md`](../research/2026-12-21-gdpval-join-tiers.md): the cascade leaves no row unjoined, the id map agrees on 96 %, derived names on 88 %, the LLM found 3 of 3 real matches with no false positive; J3 is go** — offline evaluation on the raw rows against the restored store as
 ground truth (derived slug vs id map vs the existing LLM matcher, counted per
 tier) → `docs/research/`; J1 — id capture, signed Elo, id map, derived slugs,
-drop count log (**done**, `950e9d5`); J2 — raw store (**done**); J3 — matcher reads the raw store (only if J0
-shows a gain); J4 — `SCRAPE_VERSION` 5, CHANGELOG.
+drop count log (**done**, `950e9d5`); J2 — raw store (**done**); J3 — ~~matcher reads the raw store~~ **dropped
+2026-12-21**: the matcher already sees the derived slugs (they are keys of
+`gdpval_scores`) and is starved by its candidate pre-filter instead, see
+[`2026-12-21-unscored-pi-models.md`](2026-12-21-unscored-pi-models.md); J4 — `SCRAPE_VERSION` 5, CHANGELOG.
 
 Red-first tests, from a fixture trimmed from the real 2026-12-21 page (a
 Mistral row without a page pair, a negative-Elo row, a multi-variant family, a
@@ -92,7 +94,7 @@ the log line), `test/aa-gdpval-scrape.test.ts`, a fixture under `test/`,
    identifiers; 12 of 142 verifiable rows would get a slug AA does not use
    (the model then resolves through `model-map.yaml` or not at all, as today).
    Recommendation: yes, fill-if-absent only.
-3. **LLM tier (step 8).** Wire the existing matcher onto the raw store only if
+3. **LLM tier (step 8) — decided 2026-12-21: yes, but not through the raw store (J3 dropped, see above).** Wire the existing matcher onto the raw store only if
    J0 shows it fixes rows the deterministic tiers get wrong or miss.
    Recommendation: measure first, wire second; Laya out.
 
