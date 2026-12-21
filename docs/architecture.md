@@ -197,6 +197,7 @@ Modules without their own heading above. One row per file, so every `src/` modul
 | Module | Role |
 |--------|------|
 | `src/aa-models-page.ts` | Pure parser for the Artificial Analysis models page: per-effort-variant model records with their evaluation scores, and the evaluation catalog |
+| `src/capability-columns.ts` | Pure builder for the briefcase, coding and reasoning columns from models-page records and the evaluation catalog (coding is a catalog rule; best effort variant per slug) |
 | `src/agent-capability.ts` | Curated non-agent model families (config-driven routing data); keeps them out of main-agent work |
 | `src/agent-dir.ts` | Pi's agent directory: follows `PI_CODING_AGENT_DIR`, defaults to `~/.pi/agent` |
 | `src/budget-pacing.ts` | Declared spend allowance per provider (user-layer key) and its pacing |
