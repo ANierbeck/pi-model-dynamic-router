@@ -31,7 +31,12 @@
   in a new score store `gdpval_unjoined` (keyed by AA's row id, same
   retention), so a wrong or missing join can be corrected from the real rows.
   The first scrape after the update re-reads the page once (extraction
-  version 5).
+  version 5) and replaces the rows of the old extractor at once; when AA's
+  leaderboard page cannot be read, that scrape keeps the stored rows and
+  stays unstamped, so the next scan retries the full join. A derived slug
+  can no longer be overwritten by a lower variant of the same name, and a
+  negative AA row no longer blocks the Ollama estimate fallback of a local
+  model (a negative score is dropped from every group).
   (`docs/plans/2026-12-21-gdpval-identity-join.md`)
 
 ## [2.0.2] — 2026-12-14 — Subagent children on `router/dynamic` start again, `bulk_read` credential guard, silent-hang fixes

@@ -1,6 +1,8 @@
 # The GDPval scrape drops most leaderboard rows
 
-**Status:** approved (2026-12-21) by the owner, with two additions of the
+**Status:** in progress (2026-12-21): J0, J1, J2 and J4 done, J3 dropped,
+review round fixed (`test/identity-join-review.test.ts`); open: the PR and the
+live check after the next scan. Approved by the owner, with two additions of the
 same day: the rows the scrape cannot join are kept as a raw store (step 7),
 and a cheap or free model as a fallback is to be evaluated, not assumed
 (step 8, decision 3). Related: the store no longer loses data when this
@@ -52,8 +54,12 @@ depends on what the page happens to embed.
    `{displayName, creator, elo, confidenceInterval, releaseDate, via:
    "derived" | "none", slug?}`. It goes through the retention diff like the
    other stores. Purpose: a wrong or missing join can be debugged and
-   corrected offline from the real rows instead of from a log line; the
-   Pi-model matcher (step 8) can also read it. It never gates routing.
+   corrected offline from the real rows instead of from a log line (the
+   matcher was to read it too, step 8; that was dropped, see J3 below). It
+   never gates routing. Known limit: raw rows of an earlier scrape stay
+   until a payload with a comparable raw count ages them (a shrunken or empty
+   delivery freezes the store, like any partial scrape) — it is bounded by
+   the 323 leaderboard rows and debug-only.
 8. **Beyond pattern matching (evaluate first, then decide).** The router
    already has an LLM matcher for the other direction — a Pi model id to a
    GDPval entry (`src/model-matcher.ts`, one batched call per scan, answers
@@ -69,10 +75,10 @@ depends on what the page happens to embed.
    categories) and has no name-matching task. Step J0 below measures whether
    the LLM adds anything before it is wired.
 
-Steps: J0 — **done 2026-12-21, see [`docs/research/2026-12-21-gdpval-join-tiers.md`](../research/2026-12-21-gdpval-join-tiers.md): the cascade leaves no row unjoined, the id map agrees on 96 %, derived names on 88 %, the LLM found 3 of 3 real matches with no false positive; J3 is go** — offline evaluation on the raw rows against the restored store as
+Steps: J0 — **done 2026-12-21, see [`docs/research/2026-12-21-gdpval-join-tiers.md`](../research/2026-12-21-gdpval-join-tiers.md): the cascade leaves no row unjoined, the id map agrees on 96 %, derived names on 88 %, the LLM found 3 of 3 real matches with no false positive; J3 was go here and dropped later, see below** — offline evaluation on the raw rows against the restored store as
 ground truth (derived slug vs id map vs the existing LLM matcher, counted per
 tier) → `docs/research/`; J1 — id capture, signed Elo, id map, derived slugs,
-drop count log (**done**, `950e9d5`); J2 — raw store (**done**); J3 — ~~matcher reads the raw store~~ **dropped
+drop count log (**done**); J2 — raw store (**done**); J3 — ~~matcher reads the raw store~~ **dropped
 2026-12-21**: the matcher already sees the derived slugs (they are keys of
 `gdpval_scores`) and is starved by its candidate pre-filter instead, see
 [`2026-12-21-unscored-pi-models.md`](2026-12-21-unscored-pi-models.md); J4 — `SCRAPE_VERSION` 5, CHANGELOG.

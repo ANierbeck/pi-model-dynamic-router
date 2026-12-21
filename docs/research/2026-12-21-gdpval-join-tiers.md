@@ -84,9 +84,8 @@ Findings:
 - **It misses `-latest` aliases**, which a deterministic rule handles
   better (an alias resolves to the dated id Pi lists next to it); that is a
   separate, small step, not an LLM job.
-- n = 9 ids, one run: an existence proof, not a precision figure. The wiring
-  test (J3) must pin the validation (answers outside the known row names are
-  discarded) rather than trust the model.
+- n = 9 ids, one run: an existence proof, not a precision figure. (A wiring
+  test, step J3, would have had to pin the validation; J3 was dropped, see §4.)
 
 ## 4. After J1: the matcher already sees the derived rows — the gap is elsewhere
 
@@ -123,3 +122,33 @@ and withdrawn the same day after the map check above showed no benefit.
 The LLM tier is worth having (3 of 3, no false positive), but not through the
 raw store: it would need the candidate pool widened. That has no effect on the
 models measured here (see §4), so it is not pursued.
+
+## 6. Before/after for the models Pi already scores (review finding, 2026-12-21)
+
+The code review asked for direct evidence that the larger score store does
+not make a currently scored model worse. Replay: the restored store
+(`dist/.cache/scan-cache.json`) plus (a) the rows the OLD extractor reads from
+the real 2026-12-21 page (46) versus (b) the rows of the new join (278), then
+`resolveSlug` + `lookupGdp` for 529 refs (the Pi registry's
+`models-store.json` plus the cache's available models).
+
+- **295 unchanged, 10 newly scored, 0 lost, 224 rescored.** The rescoring is
+  mostly fresher values: the old extractor refreshes only 46 rows, so the rest
+  of the store is still the backup of 2026-11-22 (e.g. `claude-sonnet-5-5`
+  1185 → 1838, `claude-haiku-5-5` 1133 → 1629). That is the point of the fix.
+- **17 refs resolve to a different slug.** Most are better matches:
+  `qwen/qwen3-14b` and `qwen3-vl-8b-instruct` no longer inherit the wrong
+  `qwen3-8-27b` (1081) but get their own rows (−14.8 / −38.7);
+  `gpt-6.2/6.3-astra` resolve to `gpt-6-2-astra`; `inkling-2-mini` gets its
+  own row instead of `inkling`. New real rows now exist for models that had no
+  score (`llama-4-maverick/scout`, `gpt-4o`, `lfm2-5-2-6b`), all with negative
+  or near-zero Elo — correctly ranked last.
+- **5 refs go from positive to negative:** `mistral-small-3.1/3.2` and
+  `mistral-small-latest` (478 → −185.35, the AA value of the current page,
+  signed Elo) and `qwen3-14b` / `qwen3-vl-8b` (the wrong 1081 → their real
+  negative rows). Such a model falls below every group floor (`standard` 300).
+  That is AA's data, not a join artefact, but it is a routing change the first
+  scan after the merge will make. Owner decision: none needed unless a
+  Mistral Small should be kept in `standard` by a `gdpval_builtin` entry.
+- Not checked: the effect on each group's final ranking, only on the score and
+  slug of each ref.

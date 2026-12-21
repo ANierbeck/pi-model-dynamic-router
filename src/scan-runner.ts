@@ -224,23 +224,45 @@ export function extractLeaderboardIdSlugs(html: string): Record<string, string> 
 }
 
 /**
- * The id -> slug map from AA's leaderboard page; {} when the URL is unset or
- * the fetch fails (the join then falls back to page pairs and derived slugs).
+ * Whether a ref already resolves to a score the groups can use. The Ollama
+ * estimate is a FALLBACK for models without one; a negative AA row (a real
+ * Elo below zero, kept so the model ranks last) does not count, because the
+ * group filter (`gdpval > 0`) drops it and nothing else would score the
+ * model.
  */
-async function fetchLeaderboardIdSlugs(url: string | undefined): Promise<Record<string, string>> {
-  if (!url) return {};
+export function hasUsableGdpval(ref: string): boolean {
+  return (metricsModule.lookupGdp(ref) ?? 0) > 0;
+}
+
+/**
+ * The id -> slug map from AA's leaderboard page. The join falls back to page
+ * pairs and derived slugs when it is empty; `degraded` says that this was NOT
+ * intended (URL set, but the fetch failed or the page carried no id records),
+ * so the scan neither stamps the scrape as complete nor purges rows at once.
+ */
+async function fetchLeaderboardIdSlugs(
+  url: string | undefined
+): Promise<{ idSlug: Record<string, string>; degraded: boolean }> {
+  if (!url) return { idSlug: {}, degraded: false }; // switched off on purpose
   try {
     const res = await fetch(url, {
       headers: { 'User-Agent': 'Mozilla/5.0' },
       signal: AbortSignal.timeout(30_000),
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    return extractLeaderboardIdSlugs(await res.text());
+    const idSlug = extractLeaderboardIdSlugs(await res.text());
+    if (Object.keys(idSlug).length === 0) {
+      warnLog(
+        '[scan] leaderboard page carried no id records (payload shape may have drifted); joining on page pairs and derived slugs'
+      );
+      return { idSlug, degraded: true };
+    }
+    return { idSlug, degraded: false };
   } catch (err) {
     warnLog(
       `[scan] leaderboard id map unavailable (${err instanceof Error ? err.message : String(err)}); joining on page pairs and derived slugs`
     );
-    return {};
+    return { idSlug: {}, degraded: true };
   }
 }
 
@@ -351,6 +373,9 @@ export function extractGdpvalRows(
       }
       scores[slug] = row.elo;
       derivedClaimed.add(slug);
+      // claimed like a written label key: a lower variant's label key
+      // (same family name) must not overwrite the higher row's score
+      bLabelWritten.add(slug);
       stats.derived++;
       continue;
     }
@@ -907,7 +932,9 @@ export function createScanRunner(rt: ScanRunnerDeps): ScanRunner {
       lastSeen[name] = result.lastSeen;
       summary.stores[name] = result.summary;
       const s = result.summary;
-      if (s.partial) {
+      // The raw store follows the JOIN, not the payload: it shrinks when the
+      // join improves, which is no sign of a drifted payload.
+      if (s.partial && name !== 'gdpval_unjoined') {
         warnLog(
           `[scan] AA payload shrank for ${name}: ${s.stored} stored -> ${s.scraped} scraped; kept the stored rows`
         );
@@ -991,7 +1018,9 @@ export function createScanRunner(rt: ScanRunnerDeps): ScanRunner {
           // row id to its release slug (docs/plans/2026-12-21-gdpval-
           // identity-join.md). Fail-open — without the map the join still
           // runs on the page's pairs and derived slugs.
-          const idSlug = await fetchLeaderboardIdSlugs(rt.LEADERBOARD_MODELS_URL);
+          const { idSlug, degraded: idMapDegraded } = await fetchLeaderboardIdSlugs(
+            rt.LEADERBOARD_MODELS_URL
+          );
           const { scores, stats: joinStats, unjoined } = extractGdpvalRows(html, idSlug);
           routerLog(`[scan] ${formatJoinStats(joinStats)}`);
 
@@ -1059,8 +1088,12 @@ export function createScanRunner(rt: ScanRunnerDeps): ScanRunner {
           // The first scrape under a new SCRAPE_VERSION comes from a FIXED
           // extractor: rows it no longer emits go at once (junk keys, wrong
           // variants); a cache that was never stamped keeps the aging.
+          // A degraded id map (fetch failed, page drifted) is the weaker join:
+          // it must not purge rows stored under real id-map slugs either.
           const versionBump =
-            rt.cache.scrape_version !== undefined && rt.cache.scrape_version !== SCRAPE_VERSION;
+            !idMapDegraded &&
+            rt.cache.scrape_version !== undefined &&
+            rt.cache.scrape_version !== SCRAPE_VERSION;
           const { anyPartial } = applyScoreScrape(
             scraped,
             versionBump ? VERSION_BUMP_RETENTION : DEFAULT_SCORE_RETENTION
@@ -1073,8 +1106,9 @@ export function createScanRunner(rt: ScanRunnerDeps): ScanRunner {
             // come back empty must not pin empty capability data for the
             // cache TTL — unstamped, needsGdpvalScrape retries the whole
             // scrape on the next scan instead. A partial store (the payload
-            // shrank) stays unstamped for the same reason.
-            if (capabilityScrapeFresh && !anyPartial) {
+            // shrank) and a degraded id map stay unstamped for the same
+            // reason: the next scan retries the full join.
+            if (capabilityScrapeFresh && !anyPartial && !idMapDegraded) {
               rt.cache.scrape_version = SCRAPE_VERSION;
             }
           } else {
@@ -1151,7 +1185,7 @@ export function createScanRunner(rt: ScanRunnerDeps): ScanRunner {
           // qwen3-8-27b: 812 shadowed AA rows at 1071-1381).
           const ollamaGdpvalEstimates = estimateOllamaModelsGdpvalAsSlugs(
             ollamaModelNames,
-            (ref) => metricsModule.lookupGdp(ref) !== null
+            hasUsableGdpval
           );
 
           // B1 (setup-independent Ollama capabilities): for each Ollama model,
