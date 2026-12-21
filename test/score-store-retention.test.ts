@@ -27,7 +27,8 @@ import {
   DAY,
   keys,
   makeRt,
-  profilesPayload,
+  MODELS_URL,
+  modelsPagePayload,
   row,
   stubFetch,
 } from './helpers/score-scrape-world.js';
@@ -74,8 +75,8 @@ describe('scan(): a partial scrape keeps the stored rows', () => {
       models_cached: new Date().toISOString(),
       openrouter_pricing: {},
     } as any;
-    stubFetch(profilesPayload([['cap-0', 1300]]) + row('cap-0', 1400, 'New'));
-    await createScanRunner(makeRt(cache)).scan(true);
+    stubFetch(row('cap-0', 1400, 'New'), modelsPagePayload([['cap-0', 1300]]));
+    await createScanRunner(makeRt(cache, undefined, MODELS_URL)).scan(true);
 
     for (let i = 1; i < 6; i++) {
       expect(cache.capability_profiles?.[`cap-${i}`]).toEqual({ briefcase: 1200 + i });
@@ -94,8 +95,8 @@ describe('scan(): a partial scrape keeps the stored rows', () => {
       models_cached: new Date().toISOString(),
       openrouter_pricing: {},
     } as any;
-    stubFetch(profilesPayload([['old-0', 1300]]) + row('old-0', 1500));
-    await createScanRunner(makeRt(cache)).scan(true);
+    stubFetch(row('old-0', 1500), modelsPagePayload([['old-0', 1300]]));
+    await createScanRunner(makeRt(cache, undefined, MODELS_URL)).scan(true);
     expect(cache.scrape_version).toBeUndefined();
   });
 
@@ -105,8 +106,8 @@ describe('scan(): a partial scrape keeps the stored rows', () => {
       models_cached: new Date().toISOString(),
       openrouter_pricing: {},
     } as any;
-    stubFetch(profilesPayload([['a', 1300]]) + row('a', 1100) + row('b', 1200));
-    await createScanRunner(makeRt(cache)).scan(true);
+    stubFetch(row('a', 1100) + row('b', 1200), modelsPagePayload([['a', 1300]]));
+    await createScanRunner(makeRt(cache, undefined, MODELS_URL)).scan(true);
     expect(cache.scrape_version).toBe(SCRAPE_VERSION);
     expect(cache.score_scrape_last?.stores.gdpval_scores?.partial).toBe(false);
   });

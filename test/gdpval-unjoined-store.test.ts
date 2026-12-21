@@ -18,7 +18,7 @@ import {
 } from '../src/scan-runner.js';
 import { SCORE_STORES } from '../src/score-store-diff.js';
 import * as metricsModule from '../src/metrics.js';
-import { GDPVAL_URL, makeRt, profilesPayload } from './helpers/score-scrape-world.js';
+import { MODELS_URL, makeRt, modelsPagePayload, stubFetch } from './helpers/score-scrape-world.js';
 import type { Cache } from '../src/types.js';
 
 vi.mock('../src/logger.ts', async (orig) => {
@@ -82,13 +82,9 @@ describe('extractGdpvalRows: the unjoined rows', () => {
 
 describe('scan(): the gdpval_unjoined store', () => {
   const runScan = async (cache: Cache, html: string): Promise<void> => {
-    globalThis.fetch = ((url: any) =>
-      String(url) === GDPVAL_URL
-        ? Promise.resolve(
-            new Response(html + profilesPayload([['cap-model', 1500]]), { status: 200 })
-          )
-        : Promise.reject(new Error('network disabled during test'))) as typeof fetch;
-    await createScanRunner(makeRt(cache)).scan(true);
+    // the capability profiles (the stamp needs them) come from the models page
+    stubFetch(html, modelsPagePayload([['cap-model', 1500]]));
+    await createScanRunner(makeRt(cache, undefined, MODELS_URL)).scan(true);
   };
   const freshCache = (): Cache =>
     ({ models_cached: new Date().toISOString(), openrouter_pricing: {} }) as any;

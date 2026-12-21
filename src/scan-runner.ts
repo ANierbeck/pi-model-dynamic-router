@@ -7,7 +7,9 @@
  * motion; function bodies unchanged.
  */
 
+import { extractEvaluationCatalog, extractModelsPageRecords } from './aa-models-page.ts';
 import { extractCapabilities } from './capabilities.ts';
+import { buildCapabilityProfiles } from './capability-columns.ts';
 import { probeAndCache } from './classifier-cloud-probe.ts';
 import { probeLocalClassifierCandidates } from './classifier-local-probe.ts';
 import { callOllama, isOllamaAvailable } from './ollama-utils.ts';
@@ -235,34 +237,40 @@ export function hasUsableGdpval(ref: string): boolean {
 }
 
 /**
- * The id -> slug map from AA's leaderboard page. The join falls back to page
- * pairs and derived slugs when it is empty; `degraded` says that this was NOT
- * intended (URL set, but the fetch failed or the page carried no id records),
- * so the scan neither stamps the scrape as complete nor purges rows at once.
+ * AA's models leaderboard page, fetched ONCE per scan for two readers: the
+ * id -> slug map of the GDPval join and the capability columns
+ * (docs/plans/2026-12-21-capability-columns-from-models-page.md).
+ *
+ * The join falls back to page pairs and derived slugs when the map is empty;
+ * `degraded` says that this was NOT intended (URL set, but the fetch failed or
+ * the page carried no id records), so the scan neither stamps the scrape as
+ * complete nor purges rows at once. `html` is the page with its escaped quotes
+ * un-escaped, or null when the URL is unset or the fetch failed.
  */
-async function fetchLeaderboardIdSlugs(
+async function fetchLeaderboardPage(
   url: string | undefined
-): Promise<{ idSlug: Record<string, string>; degraded: boolean }> {
-  if (!url) return { idSlug: {}, degraded: false }; // switched off on purpose
+): Promise<{ idSlug: Record<string, string>; degraded: boolean; html: string | null }> {
+  if (!url) return { idSlug: {}, degraded: false, html: null }; // switched off on purpose
   try {
     const res = await fetch(url, {
       headers: { 'User-Agent': 'Mozilla/5.0' },
       signal: AbortSignal.timeout(30_000),
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const idSlug = extractLeaderboardIdSlugs(await res.text());
+    const html = (await res.text()).replace(/\\"/g, '"');
+    const idSlug = extractLeaderboardIdSlugs(html);
     if (Object.keys(idSlug).length === 0) {
       warnLog(
         '[scan] leaderboard page carried no id records (payload shape may have drifted); joining on page pairs and derived slugs'
       );
-      return { idSlug, degraded: true };
+      return { idSlug, degraded: true, html };
     }
-    return { idSlug, degraded: false };
+    return { idSlug, degraded: false, html };
   } catch (err) {
     warnLog(
       `[scan] leaderboard id map unavailable (${err instanceof Error ? err.message : String(err)}); joining on page pairs and derived slugs`
     );
-    return { idSlug: {}, degraded: true };
+    return { idSlug: {}, degraded: true, html: null };
   }
 }
 
@@ -1016,22 +1024,25 @@ export function createScanRunner(rt: ScanRunnerDeps): ScanRunner {
           const html = await res.text().then((h) => h.replace(/\\"/g, '"'));
           // One more request per scan: AA's leaderboard page maps the stable
           // row id to its release slug (docs/plans/2026-12-21-gdpval-
-          // identity-join.md). Fail-open — without the map the join still
-          // runs on the page's pairs and derived slugs.
-          const { idSlug, degraded: idMapDegraded } = await fetchLeaderboardIdSlugs(
-            rt.LEADERBOARD_MODELS_URL
-          );
+          // identity-join.md) and carries the capability columns. Fail-open
+          // — without the map the join still runs on the page's pairs and
+          // derived slugs.
+          const {
+            idSlug,
+            degraded: idMapDegraded,
+            html: modelsPageHtml,
+          } = await fetchLeaderboardPage(rt.LEADERBOARD_MODELS_URL);
           const { scores, stats: joinStats, unjoined } = extractGdpvalRows(html, idSlug);
           routerLog(`[scan] ${formatJoinStats(joinStats)}`);
 
-          // ADR-0023 round 2: the SAME payload carries the per-benchmark
-          // capability columns (briefcaseElo, scicode, terminalBench40 —
-          // ~180/~90 occurrences verified 2026-10-04). Extract them for
-          // task-type-aware group scoring (Group.score_by). Additive merge:
-          // a failed/partial extraction keeps whatever the cache already
-          // had; the profiles never gate anything on their own (missing
-          // column = gdpval fallback). No new fetch, no new TTL — the
-          // existing gdpval_scraped flag covers this fetch.
+          // ADR-0023 round 2: the per-benchmark capability columns for
+          // task-type-aware group scoring (Group.score_by). Since 2026-12-21
+          // they come from the models page (the GDPval page lost the
+          // fields), per effort variant, built by buildCapabilityProfiles.
+          // Additive merge: a failed/partial extraction keeps whatever the
+          // cache already had; the profiles never gate anything on their
+          // own (missing column = gdpval fallback). No new fetch, no new TTL
+          // — the existing gdpval_scraped flag covers this fetch.
           // All three stores are applied as a DIFF against what is stored
           // (applyScoreScrape below, docs/plans/2026-12-21-score-store-
           // retention.md): rows the scrape lacks are kept until they age
@@ -1039,7 +1050,13 @@ export function createScanRunner(rt: ScanRunnerDeps): ScanRunner {
           const scraped: Partial<Record<ScoreStoreName, Record<string, unknown>>> = {};
           let capabilityScrapeFresh = false;
           try {
-            const profiles = extractCapabilityProfiles(html);
+            const profiles =
+              modelsPageHtml === null
+                ? {}
+                : buildCapabilityProfiles(
+                    extractModelsPageRecords(modelsPageHtml),
+                    extractEvaluationCatalog(modelsPageHtml)
+                  );
             if (Object.keys(profiles).length) {
               scraped.capability_profiles = profiles;
               // Fresh only when the reasoning column arrived: profiles that
@@ -1057,7 +1074,7 @@ export function createScanRunner(rt: ScanRunnerDeps): ScanRunner {
               }
             } else {
               routerLog(
-                '[scan] No capability profiles extracted - AA payload shape may have drifted'
+                '[scan] No capability profiles extracted - check the models page (leaderboard_models_url): unset, unreachable or its payload shape may have drifted'
               );
             }
           } catch {
