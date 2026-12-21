@@ -9,7 +9,7 @@
 
 import { extractEvaluationCatalog, extractModelsPageRecords } from './aa-models-page.ts';
 import { extractCapabilities } from './capabilities.ts';
-import { assessCapabilityColumns } from './capability-drift.ts';
+import { assessCapabilityColumns, carryOverStaleColumns } from './capability-drift.ts';
 import { buildCapabilityProfiles } from './capability-columns.ts';
 import { probeAndCache } from './classifier-cloud-probe.ts';
 import { probeLocalClassifierCandidates } from './classifier-local-probe.ts';
@@ -942,14 +942,12 @@ export function createScanRunner(rt: ScanRunnerDeps): ScanRunner {
             !idMapDegraded &&
             rt.cache.scrape_version !== undefined &&
             rt.cache.scrape_version !== SCRAPE_VERSION;
-          const { anyPartial } = applyScoreScrape(
-            scraped,
-            versionBump ? VERSION_BUMP_RETENTION : DEFAULT_SCORE_RETENTION
-          );
           // Drift alarm (docs/plans/2026-12-21-capability-columns-from-models-
-          // page.md, solution 4): the retention above keeps stored values when
-          // a column comes back empty, so a dead column would freeze silently
-          // (2026-10-04, 2026-12-21). Judge what THIS scrape delivered.
+          // page.md, solution 4): judge what THIS scrape delivered, BEFORE the
+          // diff applies it. The retention is per row — a scraped profile
+          // replaces the stored one whole — so a stale column's stored values
+          // are carried into the scraped profiles first, or they would vanish
+          // from every slug the page still delivers.
           const drift = assessCapabilityColumns(
             scrapedProfiles,
             rt.cache.capability_column_fill,
@@ -957,6 +955,17 @@ export function createScanRunner(rt: ScanRunnerDeps): ScanRunner {
           );
           rt.cache.capability_column_fill = drift.next;
           for (const warning of drift.warnings) warnLog(warning);
+          if (scraped.capability_profiles) {
+            scraped.capability_profiles = carryOverStaleColumns(
+              scraped.capability_profiles as NonNullable<Cache['capability_profiles']>,
+              drift.next,
+              rt.cache.capability_profiles
+            );
+          }
+          const { anyPartial } = applyScoreScrape(
+            scraped,
+            versionBump ? VERSION_BUMP_RETENTION : DEFAULT_SCORE_RETENTION
+          );
           if (scraped.gdpval_scores) {
             metricsModule.setGdpval(rt.cache.gdpval_scores ?? {});
             rt.cache.gdpval_scraped = true;

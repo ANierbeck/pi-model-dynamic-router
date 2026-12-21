@@ -5,11 +5,13 @@
 ### Added
 
 - **A drift alarm for the capability columns, and a status line for it.**
-  After every scan the router counts the profiles each column (briefcase,
-  coding, reasoning) received. A column that gets no value, or fewer than half
-  of the count of the last good scrape, is stale: the scan logs a warning that
-  names the column and the models page (`leaderboard_models_url`), and the
-  stored values stay frozen. `/router status` shows a `Capability columns:`
+  Whenever the Artificial Analysis scrape runs (the first scan of a cache, a
+  version bump, `/router scan`) the router counts the profiles each column
+  (briefcase, coding, reasoning) received. A column that gets no value, or
+  fewer than half of the count of the last good scrape, is stale: the scan logs
+  a warning that names the column and the models page
+  (`leaderboard_models_url`), and every profile that lacks the column keeps its
+  stored value for it. `/router status` shows a `Capability columns:`
   line with each column's profile count and the date of its last good fill, or
   `STALE since <date>`. The state is persisted as `capability_column_fill` in
   the scan cache.
@@ -24,8 +26,8 @@
   non-deprecated Intelligence-Index evaluation whose catalog knowledge is
   `coding` (today Terminal-Bench 4.1, FrontierCode 2.0 and Terminal-Bench
   science), replacing the old SciCode and Terminal-Bench fields. A model's
-  value is its highest effort variant, and a 0 score counts as not measured.
-  No new request: the models leaderboard is already fetched on every scan. The
+  value is the maximum per column across its effort variants, and a 0 score counts as not measured.
+  No new request: the models leaderboard is already fetched by every scrape. The
   GDPval-page capability extractor is removed; the GDPval scrape itself is
   unchanged.
   (`docs/plans/2026-12-21-capability-columns-from-models-page.md`)

@@ -12,7 +12,13 @@ import { createScanRunner, SCRAPE_VERSION } from '../src/scan-runner.js';
 import { extractModelsPageRecords } from '../src/aa-models-page.js';
 import * as metricsModule from '../src/metrics.js';
 import { routerLog, warnLog } from '../src/logger.js';
-import { GDPVAL_URL, MODELS_URL, makeRt, row } from './helpers/score-scrape-world.js';
+import {
+  GDPVAL_URL,
+  MODELS_URL,
+  makeRt,
+  modelsPagePayload,
+  row,
+} from './helpers/score-scrape-world.js';
 import type { Cache } from '../src/types.js';
 
 vi.mock('../src/logger.ts', async (orig) => {
@@ -159,5 +165,77 @@ describe('scan(): the capability drift alarm (T4)', () => {
     await createScanRunner(makeRt(cache, undefined, MODELS_URL)).scan(false);
     expect(cache.capability_column_fill).toEqual(state);
     expect(driftWarnings()).toEqual([]);
+  });
+});
+
+describe('scan(): a stale column keeps its stored values per row', () => {
+  const SLUG = 'claude-sonnet-5-5';
+  /** The fixture page with the briefcase evaluation renamed: that column stops arriving. */
+  const RENAMED_PAGE = ESCAPED_PAGE.replaceAll('aa-briefcase', 'aa-briefcase-renamed');
+  const scanTwice = async (cache: Cache, page: string): Promise<void> => {
+    stubPages([], page);
+    await createScanRunner(makeRt(cache, undefined, MODELS_URL)).scan(true);
+  };
+
+  it('a renamed column keeps the stored briefcase while coding and reasoning take the fresh values', async () => {
+    const cache = freshCache();
+    await scanTwice(cache, ESCAPED_PAGE);
+    const fresh = structuredClone(cache.capability_profiles?.[SLUG]);
+    expect(fresh?.briefcase).toBeGreaterThan(0); // positive control: the good page fills it
+    cache.capability_profiles![SLUG] = { briefcase: 7777, coding: 1, reasoning: 2 };
+    vi.mocked(warnLog).mockClear();
+
+    await scanTwice(cache, RENAMED_PAGE);
+
+    expect(cache.capability_profiles?.[SLUG]).toEqual({
+      briefcase: 7777,
+      coding: fresh?.coding,
+      reasoning: fresh?.reasoning,
+    });
+    const warnings = driftWarnings();
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain('"briefcase"');
+    expect(cache.capability_column_fill?.briefcase.stale).toBe(true);
+    expect(cache.capability_column_fill?.coding.stale).toBe(false);
+    expect(cache.capability_column_fill?.reasoning.stale).toBe(false);
+  });
+
+  it('a column that arrives for fewer than half of the slugs leaves the other rows their stored value', async () => {
+    const slugs = ['alpha-one', 'beta-two', 'gamma-three', 'delta-four'];
+    const cache = freshCache();
+    await scanTwice(cache, modelsPagePayload(slugs.map((s, i) => [s, 1000 + i])));
+    const stored = Object.fromEntries(
+      slugs.map((s) => [s, cache.capability_profiles?.[s]?.briefcase])
+    );
+    expect(Object.values(stored)).toEqual([1000, 1001, 1002, 1003]); // positive control
+
+    // only alpha-one still carries aa-briefcase (1 of 4 < half), with a new value
+    const page = modelsPagePayload(slugs.map((s) => [s, 5000])).replace(
+      /("slug":"(?!alpha-one)[a-z-]+"[^]*?)"aa-briefcase":5000,?/g,
+      '$1'
+    );
+    vi.mocked(warnLog).mockClear();
+    await scanTwice(cache, page);
+
+    expect(cache.capability_profiles?.['alpha-one']?.briefcase).toBe(5000);
+    for (const s of slugs.slice(1)) {
+      expect(cache.capability_profiles?.[s]?.briefcase).toBe(stored[s]);
+    }
+    expect(driftWarnings().filter((w) => w.includes('"briefcase"'))).toHaveLength(1);
+    expect(cache.capability_column_fill?.briefcase.stale).toBe(true);
+  });
+
+  it('a column that recovers takes the fresh value again and is no longer stale', async () => {
+    const cache = freshCache();
+    await scanTwice(cache, ESCAPED_PAGE);
+    const fresh = cache.capability_profiles?.[SLUG]?.briefcase;
+    await scanTwice(cache, RENAMED_PAGE);
+    expect(cache.capability_column_fill?.briefcase.stale).toBe(true);
+    cache.capability_profiles![SLUG] = { ...cache.capability_profiles![SLUG]!, briefcase: 7777 };
+
+    await scanTwice(cache, ESCAPED_PAGE);
+
+    expect(cache.capability_profiles?.[SLUG]?.briefcase).toBe(fresh);
+    expect(cache.capability_column_fill?.briefcase.stale).toBe(false);
   });
 });

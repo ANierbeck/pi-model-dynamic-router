@@ -64,11 +64,13 @@ column stops being filled.
    ([`2026-12-21-effort-aware-benchmark.md`](2026-12-21-effort-aware-benchmark.md))
    will consume; it replaces its "27 records, no per-level values" known
    limit with this finding. Out of scope here.
-4. **A drift alarm per column.** After each scan, count the profiles each
-   column received. When a column drops to 0, or below half of the count the
-   store held before, the scan keeps the stored values (the retention
-   mechanism already does this), logs a warning naming the column and the
-   page, and `/router status` shows the column as stale with the date of its
+4. **A drift alarm per column.** Whenever the AA scrape runs (first scan of
+   a cache, a version bump, `/router scan`), count the profiles each column
+   received. When a column drops to 0, or below half of the count the store
+   held before, the scan keeps the stored values — the retention is per row
+   (a scraped profile replaces the stored one whole), so the scan first
+   copies the stored value of a stale column into every scraped profile that
+   lacks it — logs a warning naming the column and the page, and `/router status` shows the column as stale with the date of its
    last good fill. This is the piece that would have caught both incidents.
    Check first whether `src/scan-sanity.ts` is the right home.
 5. **Fixture from the live payload.** The test fixture is a trimmed copy of

@@ -20,7 +20,7 @@ export interface ColumnFill {
   count: number;
   /** When the column was last filled well; null when it never was. */
   last_good_at: string | null;
-  /** The latest scrape did not fill the column (the stored values are frozen). */
+  /** The latest scrape did not fill the column (rows keep their stored value). */
   stale: boolean;
 }
 export type CapabilityColumnFill = Record<CapabilityColumn, ColumnFill>;
@@ -45,13 +45,42 @@ export function assessCapabilityColumns(
     const lastGood = before?.last_good_at ?? null;
     if (n === 0 || (beforeCount > 0 && n < beforeCount * STALE_BELOW_SHARE)) {
       warnings.push(
-        `[scan] Capability column "${column}" is stale: ${n} profile(s) carry it, ${beforeCount} did at the last good scrape (${lastGood ?? 'never filled'}). The stored values stay frozen - check the models page (leaderboard_models_url) and the evaluation catalog rules`
+        `[scan] Capability column "${column}" is stale: ${n} profile(s) carry it, ${beforeCount} did at the last good scrape (${lastGood ?? 'never filled'}). Profiles that lack it keep their stored value and are not updated - check the models page (leaderboard_models_url) and the evaluation catalog rules`
       );
       return [column, { count: beforeCount, last_good_at: lastGood, stale: true }];
     }
     return [column, { count: n, last_good_at: nowIso, stale: false }];
   });
   return { next: Object.fromEntries(entries) as CapabilityColumnFill, warnings };
+}
+
+/**
+ * Retention works per ROW: a scraped profile replaces the stored one of its
+ * slug whole, so a stale column's stored value would vanish from every slug the
+ * page still delivers. For each stale column this copies the stored value into
+ * the scraped profiles that lack it (own properties only). `scraped` must be
+ * the profiles `assessCapabilityColumns` judged: they are returned as copies,
+ * so the assessor keeps seeing the scraped values alone.
+ */
+export function carryOverStaleColumns(
+  scraped: NonNullable<Cache['capability_profiles']>,
+  fill: CapabilityColumnFill,
+  stored: Cache['capability_profiles']
+): NonNullable<Cache['capability_profiles']> {
+  const staleColumns = CAPABILITY_COLUMNS.filter((column) => fill[column].stale);
+  if (!stored || staleColumns.length === 0) return scraped;
+  return Object.fromEntries(
+    Object.entries(scraped).map(([slug, profile]) => {
+      const old = Object.hasOwn(stored, slug) ? stored[slug] : undefined;
+      const carried = { ...profile };
+      for (const column of staleColumns) {
+        const value = old && Object.hasOwn(old, column) ? old[column] : undefined;
+        if (typeof carried[column] !== 'number' && typeof value === 'number')
+          carried[column] = value;
+      }
+      return [slug, carried];
+    })
+  );
 }
 
 /**
