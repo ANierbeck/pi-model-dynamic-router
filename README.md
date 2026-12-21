@@ -17,9 +17,10 @@
   [Local Laya classifier stage](#local-laya-classifier-stage)).
 - **Automatic discovery & pricing** — the router scans local daemons (Ollama,
   LM Studio) and cloud catalogs, and scrapes Artificial Analysis benchmark
-  scores (GDPval plus per-task capability columns: an Intelligence Index /
-  Omniscience / HLE Diamond blend for planning, AA-Briefcase Elo for design,
-  SciCode/Terminal-Bench for coding).
+  scores (GDPval plus per-task capability columns read from the AA models
+  leaderboard: an Intelligence Index / Omniscience / HLE Diamond blend for
+  planning, AA-Briefcase Elo for design, Terminal-Bench / FrontierCode for
+  coding).
 - **Budget, cost & quota balancing** — flat-fee subscription models carry the
   daily load so expensive top-tier models stay available; quality-equivalence
   windows pick the cheapest model that is just as good; a per-provider budget
@@ -238,7 +239,7 @@ The system classifies prompts into the following categories (see `CATEGORY_TO_GR
 
 #### Mapping of Categories to Model Groups
 
-Each category maps to a model group (`CATEGORY_TO_GROUP`, `src/content-classifier.ts`). Two tier-routing mechanisms (ADR-0023) keep the tiers meaningful despite GDPval compression at the top of the score range: a per-group **`max_gdpval`** cap (the shipped `code_complex` is capped at 1700, so the flat-fee Mistral tank — glm-5-3 at 1644 — carries the daily `code_complex` load, while Claude's top models stay in `design` and `planning`), and a **`best_quality_window`** (default 5%): inside a `best`-method group, candidates within the window of the best score are treated as equally good — cheapest first, cost ties to the lower score (in `planning`, claude-sonnet-5-5 beats claude-opus-5-5 at equal subscription cost). On Mistral-quota days, `code_complex` escalates through its `fallback_groups` into `planning`, so Claude takes over automatically. A group can additionally rank its pool task-type-aware via **`score_by`** (ADR-0023 round 2): the same Artificial Analysis scrape that yields GDPval also carries the per-benchmark columns, so `design` ranks by AA-Briefcase Elo, `planning` by the reasoning blend and `code_complex` by the SciCode/Terminal-Bench coding blend — floors and caps stay on GDPval, and a missing column falls back to GDPval ordering.
+Each category maps to a model group (`CATEGORY_TO_GROUP`, `src/content-classifier.ts`). Two tier-routing mechanisms (ADR-0023) keep the tiers meaningful despite GDPval compression at the top of the score range: a per-group **`max_gdpval`** cap (the shipped `code_complex` is capped at 1700, so the flat-fee Mistral tank — glm-5-3 at 1644 — carries the daily `code_complex` load, while Claude's top models stay in `design` and `planning`), and a **`best_quality_window`** (default 5%): inside a `best`-method group, candidates within the window of the best score are treated as equally good — cheapest first, cost ties to the lower score (in `planning`, claude-sonnet-5-5 beats claude-opus-5-5 at equal subscription cost). On Mistral-quota days, `code_complex` escalates through its `fallback_groups` into `planning`, so Claude takes over automatically. A group can additionally rank its pool task-type-aware via **`score_by`** (ADR-0023 round 2): the per-benchmark columns come from the Artificial Analysis models leaderboard (not the GDPval page), so `design` ranks by AA-Briefcase Elo, `planning` by the reasoning blend and `code_complex` by the coding column (the best non-deprecated Intelligence-Index coding evaluation, e.g. Terminal-Bench 4.1 or FrontierCode 2.0) — floors and caps stay on GDPval, and a missing column falls back to GDPval ordering.
 
 | Category | Model Group | Use Case |
 |----------|-------------|----------|
@@ -473,7 +474,7 @@ by billing preference. The shipped groups (see `router-config.json`):
 |-------|--------|--------------|--------------------------|---------|
 | **planning** | `best` | reasoning ≥ 35 (`min_score`, `require_score_column`); no GDPval floor | Intelligence Index, Omniscience and HLE Diamond, equal thirds (`score_by: reasoning`) | Planning & architecture — the reasoning tier |
 | **design** | `best` | GDPval ≥ 1600 | AA-Briefcase Elo (`score_by`) | Design decisions — the upper band |
-| **code_complex** | `best` | 1630 ≤ GDPval ≤ 1700 | SciCode/Terminal-Bench blend (`score_by`) | Daily coding — the free-tank tier |
+| **code_complex** | `best` | 1630 ≤ GDPval ≤ 1700 | coding column: best coding evaluation, e.g. Terminal-Bench 4.1 (`score_by`) | Daily coding — the free-tank tier |
 | **standard** | `tiered` | GDPval ≥ 300 | billing preference | Everyday tasks |
 | **simple** | `tiered` | GDPval ≥ 0 | billing preference | Short real tasks, cheap work, last resort |
 | **dynamic** | `dynamic` | — | — | Auto-classifies each prompt and routes to the best group |

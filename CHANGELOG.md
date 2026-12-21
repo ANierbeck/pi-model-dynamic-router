@@ -2,8 +2,51 @@
 
 ## [Unreleased]
 
+### Added
+
+- **A drift alarm for the capability columns, and a status line for it.**
+  Whenever the Artificial Analysis scrape runs (the first scan of a cache, a
+  version bump, `/router scan`) the router counts the profiles each column
+  (briefcase, coding, reasoning) received. A column that gets no value, or
+  fewer than half of the count of the last good scrape, is stale: the scan logs
+  a warning that names the column and the models page
+  (`leaderboard_models_url`), and every profile that lacks the column keeps its
+  stored value for it. A column that keeps delivering some values but stays
+  stale for three scrapes in a row is treated as really shrunk: its baseline
+  resets and the scan logs that once. With `leaderboard_models_url` unset (off
+  on purpose) the check does not run. `/router status` shows a `Capability columns:`
+  line with each column's profile count and the date of its last good fill, or
+  `STALE since <date>`; with the URL unset the line ends in `(models page off)`,
+  because the scan then leaves an old state untouched. The state is persisted as `capability_column_fill` in
+  the scan cache.
+  (`docs/plans/2026-12-21-capability-columns-from-models-page.md`)
+
+### Changed
+
+- **The capability columns are read from the Artificial Analysis models page.**
+  The GDPval page no longer carries the fields they need. `briefcase` is
+  `aa-briefcase`; `reasoning` is the mean of the Intelligence Index, the
+  Omniscience index and HLE Diamond, as before; `coding` is the best
+  non-deprecated Intelligence-Index evaluation whose catalog knowledge is
+  `coding` (today Terminal-Bench 4.1, FrontierCode 2.0 and Terminal-Bench
+  science), replacing the old SciCode and Terminal-Bench fields. A model's
+  value is the maximum per column across its effort variants, and a 0 score counts as not measured.
+  No new request: the models leaderboard is already fetched by every scrape. The
+  GDPval-page capability extractor is removed; the GDPval scrape itself is
+  unchanged.
+  (`docs/plans/2026-12-21-capability-columns-from-models-page.md`)
+
 ### Fixed
 
+- **Capability columns are filled again: `design`, `planning` and
+  `code_complex` ranked on 47 frozen profiles.** AA moved the briefcase, coding
+  and reasoning fields off the GDPval page. The extractor returned 0 profiles
+  and the scan logged `No capability profiles extracted`; the columns had been
+  dead silently since 2026-10-04 as well. The score stores kept the 47 profiles
+  from before, so no newer model (for example Mistral 5 Flash and Nano) got a
+  column value. The columns are now read from the models page (see Changed),
+  and the drift alarm reports the next time a column stops being filled.
+  (`docs/plans/2026-12-21-capability-columns-from-models-page.md`)
 - **A scan no longer destroys the stored model scores.** The Artificial
   Analysis scrape replaced `gdpval_scores`, `capability_profiles` and
   `gdpval_provenance` with whatever the latest payload yielded; on 2026-12-21

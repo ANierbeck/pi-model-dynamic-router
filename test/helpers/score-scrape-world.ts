@@ -5,11 +5,22 @@
 import type { Cache } from '../../src/types.js';
 
 export const GDPVAL_URL = 'https://aa.test/gdpval';
+/** The models-leaderboard page: the id -> slug map AND the capability columns. */
+export const MODELS_URL = 'https://aa.test/models';
 export const DAY = 24 * 60 * 60 * 1000;
 
-/** Scan-runner deps around `cache`; `saveScoreRollback` observes the rollback copy. */
-export function makeRt(cache: Cache, saveScoreRollback: (s: unknown) => void = () => {}) {
+/**
+ * Scan-runner deps around `cache`; `saveScoreRollback` observes the rollback
+ * copy. `leaderboardModelsUrl` switches the models page on (default: off, as
+ * in a config without `leaderboard_models_url`).
+ */
+export function makeRt(
+  cache: Cache,
+  saveScoreRollback: (s: unknown) => void = () => {},
+  leaderboardModelsUrl?: string
+) {
   return {
+    LEADERBOARD_MODELS_URL: leaderboardModelsUrl,
     cache,
     cacheManager: { saveCache: () => {}, saveScoreRollback },
     cfg: {} as any,
@@ -22,12 +33,17 @@ export function makeRt(cache: Cache, saveScoreRollback: (s: unknown) => void = (
   } as any;
 }
 
-/** Serve `html` for the GDPval URL and fail every other request. */
-export function stubFetch(html: string): void {
-  globalThis.fetch = ((url: any) =>
-    String(url) === GDPVAL_URL
-      ? Promise.resolve(new Response(html, { status: 200 }))
-      : Promise.reject(new Error('network disabled during test'))) as typeof fetch;
+/**
+ * Serve `html` for the GDPval URL, `modelsPage` for the models URL (when
+ * given) and fail every other request.
+ */
+export function stubFetch(html: string, modelsPage?: string): void {
+  globalThis.fetch = ((url: any) => {
+    if (String(url) === GDPVAL_URL) return Promise.resolve(new Response(html, { status: 200 }));
+    if (modelsPage !== undefined && String(url) === MODELS_URL)
+      return Promise.resolve(new Response(modelsPage, { status: 200 }));
+    return Promise.reject(new Error('network disabled during test'));
+  }) as typeof fetch;
 }
 
 /** One Format B leaderboard row plus its slug/name pair: score + provenance. */
@@ -44,11 +60,15 @@ export function keys(prefix: string, n: number, value = 1000): Record<string, nu
   return Object.fromEntries(Array.from({ length: n }, (_, i) => [`${prefix}${i}`, value + i]));
 }
 
-/** One capability record with a reasoning blend (so the scrape counts as fresh). */
+/**
+ * One models-page record with a reasoning blend (so the scrape counts as
+ * fresh): briefcase from `aa-briefcase`, reasoning = (50 + 40 + 100 * 0.6) / 3.
+ */
 export function profileRecord(slug: string, briefcase: number): string {
   const hex12 = Buffer.from(slug).toString('hex').padStart(12, '0').slice(-12);
-  return `{"id":"11111111-1111-1111-1111-${hex12}","slug":"${slug}","name":"P ${slug}","shortName":"P","intelligenceIndex":50,"omniscience":40,"hleDiamond":0.6,"briefcaseElo":${briefcase}}`;
+  return `{"id":"11111111-1111-1111-1111-${hex12}","release":{"slug":"${slug}","name":"P ${slug}"},"name":"P ${slug} (Max)","shortName":"P","suffix":"Max","deprecated":false,"intelligenceIndex":50,"omniscience":40,"scores":{"aa-briefcase":${briefcase},"hle-diamond":0.6}}`;
 }
-export function profilesPayload(entries: Array<[string, number]>): string {
-  return `{"slug":"gdpval-aa","initialModels":[${entries.map(([s, b]) => profileRecord(s, b)).join(',')}]}`;
+/** A models page that carries one capability record per entry. */
+export function modelsPagePayload(entries: Array<[string, number]>): string {
+  return entries.map(([s, b]) => profileRecord(s, b)).join('');
 }

@@ -5,6 +5,8 @@
 // hallucination) and HLE Diamond (hardest questions). Owner decision
 // 2026-10-31: equal thirds, HLE Diamond (not plain HLE), a model missing one
 // of the three gets NO blend (missing data beats wrong data, Sourcery PR #69).
+// The blend formula itself is pinned in test/capability-columns.test.ts; this
+// file covers the column helpers, the ranking and the shipped config.
 //
 // Why a new column instead of the Briefcase Elo planning used before: on the
 // 2026-10-31 scrape Briefcase put Sonnet 5.5 (1813.57) ahead of Opus 5.5
@@ -13,100 +15,11 @@
 // that scrape.
 
 import { describe, it, expect, beforeAll } from 'vitest';
-import { extractCapabilityProfiles } from '../src/scan-runner.js';
 import { Router as RoutingRouter } from '../src/routing.js';
 import * as metricsModule from '../src/metrics.js';
 import { describeBestMethod } from '../src/rank-explain.js';
 import { isCapabilityColumn, CAPABILITY_COLUMNS } from '../src/types.js';
 import { readFileSync } from 'node:fs';
-
-// initialModels shape (live since 2026-10-13); one record per case.
-function rec(slug: string, fields: Record<string, number | null>): string {
-  const body = Object.entries(fields)
-    .map(([k, v]) => `"${k}":${v === null ? 'null' : v}`)
-    .join(',');
-  return (
-    `{"id":"2f3c4dc9-a450-4303-8697-0237257cf${String(slug.length).padStart(3, '0')}","slug":"${slug}",` +
-    `"name":"${slug} (Max)","shortName":"${slug}","creator":{"id":"x","slug":"c","name":"C","color":"#000"},${body}}`
-  );
-}
-
-const PAGE = [
-  '{"slug":"gdpval-aa","initialModels":[',
-  rec('opus-like', {
-    intelligenceIndex: 58.4,
-    omniscience: 48.1,
-    hleDiamond: 0.679,
-    briefcaseElo: 1800.51,
-  }),
-  ',',
-  rec('sonnet-like', {
-    intelligenceIndex: 54.2,
-    omniscience: 30.5,
-    hleDiamond: 0.533,
-    briefcaseElo: 1813.57,
-  }),
-  ',',
-  rec('no-hle-diamond', {
-    intelligenceIndex: 59.4,
-    omniscience: 53.5,
-    hleDiamond: null,
-    briefcaseElo: 1610.19,
-  }),
-  ',',
-  rec('no-intelligence-index', { omniscience: 53.5, hleDiamond: 0.6, briefcaseElo: 1500 }),
-  ',',
-  rec('no-omniscience', { intelligenceIndex: 59.4, hleDiamond: 0.6 }),
-  ',',
-  rec('negative-omniscience', { intelligenceIndex: 20, omniscience: -8, hleDiamond: 0.2 }),
-  ',',
-  rec('measured-zero', { intelligenceIndex: 0, omniscience: 0, hleDiamond: 0 }),
-  ',',
-  rec('unrelated-model', { briefcaseElo: 1500 }),
-  ']}',
-].join('');
-
-describe('extractCapabilityProfiles: reasoning blend', () => {
-  const profiles = extractCapabilityProfiles(PAGE);
-
-  it('is the mean of Intelligence Index, Omniscience and 100 x HLE Diamond (equal thirds)', () => {
-    // (58.4 + 48.1 + 67.9) / 3 = 58.1333…
-    expect(profiles['opus-like']?.reasoning).toBeCloseTo(58.13, 2);
-    // (54.2 + 30.5 + 53.3) / 3 = 46.0
-    expect(profiles['sonnet-like']?.reasoning).toBeCloseTo(46.0, 2);
-  });
-
-  it('rounds to two decimals so the value is stable across the cache JSON boundary', () => {
-    const v = profiles['opus-like']?.reasoning as number;
-    expect(Math.round(v * 100) / 100).toBe(v);
-  });
-
-  it('a model missing ANY of the three gets no blend, but keeps its other columns', () => {
-    expect(profiles['no-hle-diamond']?.reasoning).toBeUndefined();
-    expect(profiles['no-hle-diamond']?.briefcase).toBe(1610.19);
-  });
-
-  it('missing Intelligence Index alone or Omniscience alone also means no blend (merge review 2026-11-01)', () => {
-    // Each of the three inputs is required individually — a partial row must
-    // not produce a blend from the remaining two.
-    expect(profiles['no-intelligence-index']?.reasoning).toBeUndefined();
-    expect(profiles['no-intelligence-index']?.briefcase).toBe(1500);
-    expect(profiles['no-omniscience']?.reasoning).toBeUndefined();
-  });
-
-  it('a negative Omniscience (hallucination exceeds accuracy) is data, not absence', () => {
-    // (20 - 8 + 20) / 3 = 10.67
-    expect(profiles['negative-omniscience']?.reasoning).toBeCloseTo(10.67, 2);
-  });
-
-  it('a measured 0 on all three is data: reasoning 0, not "no value"', () => {
-    expect(profiles['measured-zero']?.reasoning).toBe(0);
-  });
-
-  it('a record carrying none of the three leaves the column absent', () => {
-    expect(profiles['unrelated-model']?.reasoning).toBeUndefined();
-  });
-});
 
 describe('column helpers', () => {
   it('reasoning is a capability column next to briefcase and coding', () => {

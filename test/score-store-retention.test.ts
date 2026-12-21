@@ -27,7 +27,8 @@ import {
   DAY,
   keys,
   makeRt,
-  profilesPayload,
+  MODELS_URL,
+  modelsPagePayload,
   row,
   stubFetch,
 } from './helpers/score-scrape-world.js';
@@ -74,8 +75,8 @@ describe('scan(): a partial scrape keeps the stored rows', () => {
       models_cached: new Date().toISOString(),
       openrouter_pricing: {},
     } as any;
-    stubFetch(profilesPayload([['cap-0', 1300]]) + row('cap-0', 1400, 'New'));
-    await createScanRunner(makeRt(cache)).scan(true);
+    stubFetch(row('cap-0', 1400, 'New'), modelsPagePayload([['cap-0', 1300]]));
+    await createScanRunner(makeRt(cache, undefined, MODELS_URL)).scan(true);
 
     for (let i = 1; i < 6; i++) {
       expect(cache.capability_profiles?.[`cap-${i}`]).toEqual({ briefcase: 1200 + i });
@@ -94,8 +95,8 @@ describe('scan(): a partial scrape keeps the stored rows', () => {
       models_cached: new Date().toISOString(),
       openrouter_pricing: {},
     } as any;
-    stubFetch(profilesPayload([['old-0', 1300]]) + row('old-0', 1500));
-    await createScanRunner(makeRt(cache)).scan(true);
+    stubFetch(row('old-0', 1500), modelsPagePayload([['old-0', 1300]]));
+    await createScanRunner(makeRt(cache, undefined, MODELS_URL)).scan(true);
     expect(cache.scrape_version).toBeUndefined();
   });
 
@@ -105,8 +106,8 @@ describe('scan(): a partial scrape keeps the stored rows', () => {
       models_cached: new Date().toISOString(),
       openrouter_pricing: {},
     } as any;
-    stubFetch(profilesPayload([['a', 1300]]) + row('a', 1100) + row('b', 1200));
-    await createScanRunner(makeRt(cache)).scan(true);
+    stubFetch(row('a', 1100) + row('b', 1200), modelsPagePayload([['a', 1300]]));
+    await createScanRunner(makeRt(cache, undefined, MODELS_URL)).scan(true);
     expect(cache.scrape_version).toBe(SCRAPE_VERSION);
     expect(cache.score_scrape_last?.stores.gdpval_scores?.partial).toBe(false);
   });
@@ -280,6 +281,56 @@ describe('/router status shows the last scrape diff', () => {
     });
     const out = (await runRouterCommand(def, '')).join('\n');
     expect(out).toContain('last AA scrape 2026-12-21 08:58Z: gdpval_scores 337 -> 46 scraped');
+  });
+});
+
+describe('/router status shows the capability column fill', () => {
+  const MODELS_PAGE_URL = 'https://aa.test/models';
+  const statusOf = async (
+    capability_column_fill?: unknown,
+    LEADERBOARD_MODELS_URL: string | undefined = MODELS_PAGE_URL
+  ): Promise<string> => {
+    const def = registerRouterCommand({
+      LEADERBOARD_MODELS_URL,
+      cache: { ...(capability_column_fill ? { capability_column_fill } : {}) },
+      rateLimitManager: { getLimits: () => new Map() },
+      isLimited: () => false,
+      limitSecs: () => 0,
+      getUsage: () => undefined,
+      getTopModels: () => [],
+      getM: () => undefined,
+      costMux: () => 1,
+      pins: new Map(),
+      served: new Map(),
+    });
+    return (await runRouterCommand(def, '')).join('\n');
+  };
+
+  it('shows ok columns with count and date, and stale columns with their last good fill', async () => {
+    const out = await statusOf({
+      briefcase: { count: 120, last_good_at: '2026-12-21T08:58:00.000Z', stale: false },
+      coding: { count: 90, last_good_at: '2026-12-01T10:00:00.000Z', stale: true },
+      reasoning: { count: 0, last_good_at: null, stale: true },
+    });
+    expect(out.split('\n')).toContain(
+      '│ Capability columns: briefcase ok (120 profiles, 2026-12-21), coding STALE since 2026-12-01, reasoning STALE since never filled'
+    );
+    expect(out).not.toContain('briefcase STALE');
+  });
+
+  it('says the models page is off when no URL is configured, and only then', async () => {
+    const fill = {
+      briefcase: { count: 120, last_good_at: '2026-12-21T08:58:00.000Z', stale: false },
+    };
+    const off = await statusOf(fill, '');
+    expect(off.split('\n')).toContain(
+      '│ Capability columns: briefcase ok (120 profiles, 2026-12-21) (models page off)'
+    );
+    expect(await statusOf(fill)).not.toContain('models page off'); // positive control: URL set
+  });
+
+  it('prints nothing about the columns while no state exists yet', async () => {
+    expect(await statusOf()).not.toContain('Capability columns');
   });
 });
 
