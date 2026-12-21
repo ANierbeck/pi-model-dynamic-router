@@ -1,7 +1,9 @@
 # Score new models the router cannot rate today
 
-**Status:** proposed (2026-12-21) — design not yet approved by the owner; open
-decisions below. Depends on
+**Status:** approved conditionally (2026-12-21) — the owner approves it once
+the root cause is found and a better source is identified; both were reported
+the same day (research note §2, the identity-join plan) and await the owner's
+confirmation. Open decisions below. Depends on
 [`2026-12-21-score-store-retention.md`](2026-12-21-score-store-retention.md):
 a second source must not be able to wipe what the first one delivered, so that
 plan's diff mechanism lands first.
@@ -13,8 +15,11 @@ model store on 2026-12-21); the router sees both and excludes them
 (`require_score_column` in `planning`; groups with a `min_gdpval` floor fail a
 null score by design — `standard` 700 and `code_complex` 1100 in the owner's
 layer; the other groups were not traced). The cause is the router's single
-quality source: the AA GDPval-AA page (`gdpval_url`). Today that page embeds 46
-models and **no Mistral model**, and the capability extraction returns 0
+quality source: the AA GDPval-AA page (`gdpval_url`). That page lists 323
+models (14 Mistral) but **no Mistral 5 model** — AA has not benchmarked it on
+GDPval-AA (that the scan kept only 46 of the 323 is a separate defect, see
+[`2026-12-21-gdpval-identity-join.md`](2026-12-21-gdpval-identity-join.md)) —
+and the capability extraction returns 0
 profiles (`[scan] No capability profiles extracted - AA payload shape may have
 drifted`). AA does rate the new models — on other measures: Intelligence Index
 36.7 (Mistral 5 Flash Max) and 33.3 (Nano Max), 1M context — but the router

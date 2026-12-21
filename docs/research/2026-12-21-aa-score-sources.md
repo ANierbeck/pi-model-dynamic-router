@@ -1,8 +1,10 @@
 # Artificial Analysis score sources and the 2026-12-21 score-store wipe
 
-Measurements behind two plans:
+Measurements behind three plans:
 [`2026-12-21-score-store-retention.md`](../plans/2026-12-21-score-store-retention.md)
-(a scrape must not destroy the stored scores) and
+(a scrape must not destroy the stored scores),
+[`2026-12-21-gdpval-identity-join.md`](../plans/2026-12-21-gdpval-identity-join.md)
+(the scrape drops most leaderboard rows) and
 [`2026-12-21-score-sources-for-new-models.md`](../plans/2026-12-21-score-sources-for-new-models.md)
 (models Pi already serves but the router cannot score). Everything below was
 measured on 2026-12-21 against `main` at `1bc5f80`; "not verified" marks what
@@ -59,8 +61,46 @@ Fetched and fed through the real `extractGdpvalScores` /
 `extractGdpvalProvenance` / `extractCapabilityProfiles` (after the same
 `\"` → `"` normalization `scan()` applies): **46 scores, 46 provenance rows,
 0 capability profiles**, and no Mistral model. Earlier scrapes produced 337–454
-scores, so the page no longer embeds the full leaderboard (why — pagination,
-a "top N" chart — was not investigated).
+scores.
+
+**Correction (same day, root cause).** A first reading of these numbers was
+"the page no longer embeds the full leaderboard". That is wrong. The page
+still embeds the complete GDPval-AA table as Format B rows
+(`{"id":<uuid>,"displayName","creator","elo","confidenceInterval","releaseDate"}`):
+**323 rows, 323 distinct ids, 42 creators, 14 of them Mistral** — including
+`Mistral Large 4 Preview` at 1434.02 (the restored store holds 1431.08 for
+`mistral-large-4-preview`) and `Mistral Medium 3.5` at 771.34. The rows carry
+no slug. `extractGdpvalScores` joins a row to a slug through the page's
+`"slug":…,"name":…` pairs (exact display name, then the paren-stripped label
+key); the page now carries only **81 such pairs** (the chart selection —
+the chart header reads "27 of 323 models"). Breakdown of the 323 rows through
+the real extractor's rules:
+
+| Outcome | Rows |
+|---|---|
+| joined by exact display name | 27 |
+| joined by label key | 43 |
+| **dropped: no slug to join to** | **226** (13 of the 14 Mistral rows) |
+| **dropped: negative Elo** (the Format B regex reads `[0-9.]+`) | 27 |
+
+The 70 joined rows collapse to the 46 keys the scan stored. So the source is
+right and complete; the **identity join** depends on an incidental part of the
+payload that AA shrank, and the extractor drops unjoinable rows silently.
+
+**Better identity source.** Every Format B row carries AA's stable model
+`id`, which AA recommends as the identifier. The leaderboard page (§3) maps
+`id` → `release.slug` for **142 of the 323 ids**; the Free API (§4) returns
+`id` and `slug` for every model it lists. A deterministic slug from the
+display name (drop the parenthetical, `.` → `-`, non-alphanumerics → `-`)
+equals AA's `release.slug` on **130 of the 142** id-joined rows; the 12
+mismatches are renamed families (`magistral-small-1-2` vs
+`magistral-small-2509`, `command-a` vs `command-a-plus`) and date/qualifier
+suffixes. Of the 181 rows the leaderboard cannot join, the derived slug is a
+key of the 2026-11-22 store for 167.
+
+**Mistral 5 is not on the GDPval-AA page at all** (no `Mistral 5` string in
+the payload). No GDPval source can rate it until AA benchmarks it; that gap
+is independent of the join defect.
 
 ## 3. The AA leaderboard page (`/leaderboards/models`)
 

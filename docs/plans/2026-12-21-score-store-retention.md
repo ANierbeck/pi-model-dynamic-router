@@ -1,7 +1,11 @@
 # A scan must not destroy the stored scores
 
-**Status:** proposed (2026-12-21) — design not yet approved by the owner; open
-decisions below. The companion plan
+**Status:** approved (2026-12-21) by the owner; decisions 1–3 taken with the
+recommended values (the owner may still override them), decision 4 stays
+open. In progress. The root cause of the 2026-12-21 shrink is a separate
+defect with its own plan,
+[`2026-12-21-gdpval-identity-join.md`](2026-12-21-gdpval-identity-join.md).
+The companion plan
 [`2026-12-21-score-sources-for-new-models.md`](2026-12-21-score-sources-for-new-models.md)
 builds on this mechanism and must not start before it.
 
