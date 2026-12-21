@@ -19,6 +19,20 @@
   cache before a scrape changes or drops rows, and `/router` shows the last
   scrape's diff in its Scan section.
   (`docs/plans/2026-12-21-score-store-retention.md`)
+- **The GDPval scrape reads every leaderboard row.** It joined the AA page's
+  323 rows to model slugs through only the 81 slug/name pairs the same page
+  embeds and dropped the rest silently (13 of 14 Mistral rows, 226 rows in
+  all), plus 27 rows whose Elo is negative. Rows now join through the page's
+  pair, AA's stable row id (looked up on AA's leaderboard page, one more
+  request per scan, fail-open) and last a slug derived from the name, which
+  only fills gaps. The highest variant of a model owns a shared slug (the
+  page is not sorted), a negative Elo is kept, and every scan logs how the
+  rows were joined. Rows without an authoritative slug are also kept as read
+  in a new score store `gdpval_unjoined` (keyed by AA's row id, same
+  retention), so a wrong or missing join can be corrected from the real rows.
+  The first scrape after the update re-reads the page once (extraction
+  version 5).
+  (`docs/plans/2026-12-21-gdpval-identity-join.md`)
 
 ## [2.0.2] — 2026-12-14 — Subagent children on `router/dynamic` start again, `bulk_read` credential guard, silent-hang fixes
 

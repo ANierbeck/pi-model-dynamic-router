@@ -17,8 +17,13 @@
 
 import { isDeepStrictEqual } from 'node:util';
 
-/** The three scan-cache stores one AA scrape writes. */
-export const SCORE_STORES = ['gdpval_scores', 'capability_profiles', 'gdpval_provenance'] as const;
+/** The scan-cache stores one AA scrape writes. */
+export const SCORE_STORES = [
+  'gdpval_scores',
+  'capability_profiles',
+  'gdpval_provenance',
+  'gdpval_unjoined',
+] as const;
 export type ScoreStoreName = (typeof SCORE_STORES)[number];
 
 export interface ScoreRetentionPolicy {

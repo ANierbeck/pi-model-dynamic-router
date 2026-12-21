@@ -18,6 +18,21 @@ export function isCapabilityColumn(value: unknown): value is CapabilityColumn {
   return typeof value === 'string' && (CAPABILITY_COLUMNS as readonly string[]).includes(value);
 }
 
+/**
+ * A leaderboard row as read, kept when its slug is not authoritative
+ * (cache.gdpval_unjoined): `via` says how far the join got — "derived" (a
+ * slug made from the name, `slug` set) or "none" (no slug could be made).
+ */
+export interface UnjoinedGdpvalRow {
+  displayName: string;
+  creator?: string | undefined;
+  elo: number;
+  confidenceInterval?: string | undefined;
+  releaseDate?: string | undefined;
+  via: 'derived' | 'none';
+  slug?: string | undefined;
+}
+
 export interface Defaults {
   gdpval_url: string;
   leaderboard_models_url: string;
@@ -555,6 +570,14 @@ export interface Cache {
    * offline because the scraper discarded the creator field).
    */
   gdpval_provenance?: Record<string, { creator?: string; displayName?: string }>;
+  /**
+   * Leaderboard rows the scrape could not join authoritatively, as read, keyed
+   * by AA's stable row id: a slug only derived from the name, or none at all
+   * (docs/plans/2026-12-21-gdpval-identity-join.md). Same retention as the
+   * other score stores; never gates routing — it exists so a wrong or missing
+   * join can be debugged and corrected offline from the real rows.
+   */
+  gdpval_unjoined?: Record<string, UnjoinedGdpvalRow>;
   /**
    * Per store, per row: when the last AA scrape contained it and how many
    * non-partial scrapes missed it since. Drives the retention of rows a

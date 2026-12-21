@@ -28,7 +28,7 @@ import {
   type ScoreStoreName,
   type ScrapeSummary,
 } from './score-store-diff.ts';
-import type { Cache, ModelCapabilities, Config } from './types.ts';
+import type { Cache, ModelCapabilities, Config, UnjoinedGdpvalRow } from './types.ts';
 import type {
   Api,
   AssistantMessage,
@@ -124,6 +124,9 @@ interface FormatBRow {
   id: string;
   displayName: string;
   elo: number;
+  creator?: string | undefined;
+  confidenceInterval?: string | undefined;
+  releaseDate?: string | undefined;
 }
 
 /**
@@ -135,11 +138,19 @@ interface FormatBRow {
 function readFormatBRows(normalized: string): FormatBRow[] {
   const rows: FormatBRow[] = [];
   const rowRe =
-    /\{"id":"([^"]+)","displayName":"([^"]+)","creator":\{[^}]+\},"elo":(-?[0-9.]+),"confidenceInterval":/g;
+    /\{"id":"([^"]+)","displayName":"([^"]+)","creator":(\{[^}]+\}),"elo":(-?[0-9.]+),"confidenceInterval":(?:"([^"]*)")?(?:,"releaseDate":"([^"]*)")?/g;
   let m;
   while ((m = rowRe.exec(normalized))) {
-    const elo = parseFloat(m[3]);
-    if (Number.isFinite(elo)) rows.push({ id: m[1], displayName: m[2], elo });
+    const elo = parseFloat(m[4]);
+    if (!Number.isFinite(elo)) continue;
+    rows.push({
+      id: m[1],
+      displayName: m[2],
+      elo,
+      creator: /"name":"([^"]+)"/.exec(m[3])?.[1],
+      confidenceInterval: m[5],
+      releaseDate: m[6],
+    });
   }
   return rows.sort((a, b) => b.elo - a.elo);
 }
@@ -242,8 +253,24 @@ async function fetchLeaderboardIdSlugs(url: string | undefined): Promise<Record<
 export function extractGdpvalRows(
   html: string,
   idSlug: Record<string, string> = {}
-): { scores: Record<string, number>; stats: GdpvalJoinStats } {
+): {
+  scores: Record<string, number>;
+  stats: GdpvalJoinStats;
+  unjoined: Record<string, UnjoinedGdpvalRow>;
+} {
   const scores: Record<string, number> = {};
+  const unjoined: Record<string, UnjoinedGdpvalRow> = {};
+  const keepRaw = (row: FormatBRow, via: 'derived' | 'none', slug?: string): void => {
+    unjoined[row.id] = {
+      displayName: row.displayName,
+      creator: row.creator,
+      elo: row.elo,
+      confidenceInterval: row.confidenceInterval,
+      releaseDate: row.releaseDate,
+      via,
+      slug,
+    };
+  };
   const stats: GdpvalJoinStats = {
     rows: 0,
     page: 0,
@@ -311,11 +338,13 @@ export function extractGdpvalRows(
     const joined = joinRow(row, pairs, idSlug);
     if (!joined) {
       stats.dropped++;
+      keepRaw(row, 'none');
       continue;
     }
     const { slug, tier } = joined;
     if (tier === 'derived') {
       // A derived slug is a name, not an identifier: it only fills a gap.
+      keepRaw(row, 'derived', slug);
       if (claimed.has(slug) || derivedClaimed.has(slug) || scores[slug] !== undefined) {
         stats.shadowed++;
         continue;
@@ -369,13 +398,13 @@ export function extractGdpvalRows(
           }
         }
       }
-      if (Object.keys(scores).length > 0) return { scores, stats };
+      if (Object.keys(scores).length > 0) return { scores, stats, unjoined };
     } catch {
       /* legacy structure absent or malformed: fall through to the next source */
     }
   }
 
-  return { scores, stats };
+  return { scores, stats, unjoined };
 }
 
 /** Extract GDPval scores (see extractGdpvalRows for the join and its counts). */
@@ -888,7 +917,13 @@ export function createScanRunner(rt: ScanRunnerDeps): ScanRunner {
     if (scraped.gdpval_scores) rt.cache.gdpval_estimated = [];
     rt.cache.score_scrape_last = summary;
     routerLog(`[scan] ${formatScrapeSummary(summary)}`);
-    return { anyPartial: results.some(({ result: r }) => r.summary.partial) };
+    // The raw store follows the JOIN, not the payload: it shrinks when rows
+    // join better, which is no sign of a truncated payload.
+    return {
+      anyPartial: results.some(
+        ({ name, result: r }) => name !== 'gdpval_unjoined' && r.summary.partial
+      ),
+    };
   }
 
   /**
@@ -957,7 +992,7 @@ export function createScanRunner(rt: ScanRunnerDeps): ScanRunner {
           // identity-join.md). Fail-open — without the map the join still
           // runs on the page's pairs and derived slugs.
           const idSlug = await fetchLeaderboardIdSlugs(rt.LEADERBOARD_MODELS_URL);
-          const { scores, stats: joinStats } = extractGdpvalRows(html, idSlug);
+          const { scores, stats: joinStats, unjoined } = extractGdpvalRows(html, idSlug);
           routerLog(`[scan] ${formatJoinStats(joinStats)}`);
 
           // ADR-0023 round 2: the SAME payload carries the per-benchmark
@@ -1020,6 +1055,7 @@ export function createScanRunner(rt: ScanRunnerDeps): ScanRunner {
           }
 
           if (Object.keys(scores).length) scraped.gdpval_scores = scores;
+          if (Object.keys(unjoined).length) scraped.gdpval_unjoined = unjoined;
           // The first scrape under a new SCRAPE_VERSION comes from a FIXED
           // extractor: rows it no longer emits go at once (junk keys, wrong
           // variants); a cache that was never stamped keeps the aging.
