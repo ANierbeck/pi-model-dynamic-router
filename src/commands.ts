@@ -49,6 +49,7 @@ import {
 import { isOllamaAvailable } from './ollama-utils.ts';
 import { formatScrapeSummary } from './score-store-diff.ts';
 import { formatCapabilityColumnFill } from './capability-drift.ts';
+import { formatEstimatorLine } from './gdp-estimate.ts';
 import { routerLog } from './logger.ts';
 import * as metricsModule from './metrics.ts';
 import { clearBlocklist, activeBlocks } from './model-blocklist.ts';
@@ -1907,6 +1908,7 @@ export function createCommands(rt: CommandDeps): void {
                   // Unscraped and unconfigured GDPval stays unknown: the ranking's 50 is not a score
                   gdpval:
                     metricsModule.lookupGdp(ref) ?? rt.cfg.model_metrics?.[ref]?.gdpval ?? null,
+                  gdpvalEstimated: metricsModule.isGdpEstimated(ref),
                   // Measured in this process or explicitly configured by the user
                   // (src/overview-table.ts displayMetricsFor — placeholders dash).
                   ...displayMetricsFor(m, rt.cfg.model_metrics?.[ref]),
@@ -1943,7 +1945,18 @@ export function createCommands(rt: CommandDeps): void {
           const refusal = rt.cache.scan_sanity_refusal;
           const scrapeLast = rt.cache.score_scrape_last;
           const columnFill = formatCapabilityColumnFill(rt.cache.capability_column_fill);
-          if (refusal || scrapeLast || columnFill) lines.push('├─ Scan '.padEnd(72, '─'));
+          const estimateFit = metricsModule.gdpEstimatorInfo();
+          const estimateLine = estimateFit
+            ? formatEstimatorLine(
+                estimateFit,
+                new Set(
+                  rt.router.allDiscoveredRefs().filter((r) => metricsModule.isGdpEstimated(r))
+                ).size
+              )
+            : null;
+          if (refusal || scrapeLast || columnFill || estimateLine)
+            lines.push('├─ Scan '.padEnd(72, '─'));
+          if (estimateLine) lines.push(`│ ${estimateLine}`);
           // The last AA scrape's diff (docs/plans/2026-12-21-score-store-retention.md)
           if (scrapeLast) lines.push(`│ ${formatScrapeSummary(scrapeLast)}`);
           // Per capability column: filled, or frozen since its last good fill

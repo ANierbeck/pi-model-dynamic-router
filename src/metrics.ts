@@ -37,6 +37,7 @@ import * as path from 'node:path';
 import YAML from 'yaml';
 import { errorLog } from './logger.ts';
 import { valueAtLevel } from './effort-level.ts';
+import { fitGdpEstimator, estimateGdp, type GdpEstimator } from './gdp-estimate.ts';
 import type { EffortLevel } from './effort-level.ts';
 import {
   CAPABILITY_COLUMNS,
@@ -388,8 +389,34 @@ export function resolveSlug(ref: string): string | null | undefined {
   // would beat every real multi-part version.
   const slugKeys = [...new Set(Object.keys(scores).map((k) => canon.get(k) ?? k))];
   const matched = matchSlug(ref, slugKeys);
-  if (matched === null || matched === undefined) return matched;
-  return canon.get(matched) ?? matched;
+  if (matched !== null && matched !== undefined) return canon.get(matched) ?? matched;
+  // Stage 3: a model AA has not benchmarked on GDPval-AA has no key in the
+  // score map, but the models page may carry its capability columns. Match the
+  // ref against those keys with the same matcher, so the GDPval estimate and
+  // the column lookups can find it. The decision stays the matcher's: a
+  // `null` (excluded by the matcher) is returned as is.
+  if (matched === null) return matched;
+  const capOnly = capabilityOnlyKeys(scores);
+  return capOnly.length > 0 ? matchSlug(ref, capOnly) : matched;
+}
+
+let capOnlyCache: { profiles: unknown; scores: unknown; size: number; keys: string[] } | null =
+  null;
+/** Capability-profile slugs that have no GDPval key (cached per store identity). */
+function capabilityOnlyKeys(scores: Record<string, number>): string[] {
+  if (
+    capOnlyCache?.profiles !== capabilityProfiles ||
+    capOnlyCache.scores !== scores ||
+    capOnlyCache.size !== Object.keys(scores).length
+  ) {
+    capOnlyCache = {
+      profiles: capabilityProfiles,
+      scores,
+      size: Object.keys(scores).length,
+      keys: Object.keys(capabilityProfiles).filter((k) => !Object.hasOwn(scores, k)),
+    };
+  }
+  return capOnlyCache.keys;
 }
 
 /**
@@ -407,9 +434,61 @@ export function getMatchedSlug(ref: string): string | null {
 export function lookupGdp(id: string): number | null {
   // Resolve the slug through the unified pipeline first.
   const slug = resolveSlug(id);
-  if (slug === null) return null; // explicitly excluded
-  if (slug === undefined) return null; // no match at any stage
+  if (!slug) return null; // explicitly excluded, or no match at any stage
+  return plainGdpOf(slug) ?? estimatedGdpOf(slug, null);
+}
+
+/**
+ * The MEASURED GDPval of a ref (AA's GDPval-AA row or a manual builtin), never
+ * the Briefcase estimate. For callers that ask "does AA rate this model?".
+ */
+export function lookupGdpMeasured(id: string): number | null {
+  const slug = resolveSlug(id);
+  if (!slug) return null;
   return plainGdpOf(slug);
+}
+
+/** True when `lookupGdp(ref)` is the Briefcase estimate, not a measured value. */
+export function isGdpEstimated(ref: string): boolean {
+  const slug = resolveSlug(ref);
+  if (!slug) return false;
+  return plainGdpOf(slug) === null && estimatedGdpOf(slug, null) !== null;
+}
+
+let gdpEstimator: { gdpvalVersion: number; profiles: unknown; fit: GdpEstimator | null } | null =
+  null;
+
+/** The fitted Briefcase -> GDPval line, or null when the data does not back one. */
+export function gdpEstimatorInfo(): GdpEstimator | null {
+  if (
+    gdpEstimator?.gdpvalVersion !== gdpvalVersion ||
+    gdpEstimator.profiles !== capabilityProfiles
+  ) {
+    // Ollama estimates (cache.gdpval_estimated) are not measurements.
+    const estimated = new Set(cache.gdpval_estimated ?? []);
+    const measured: Record<string, number> = {};
+    for (const [slug, score] of Object.entries(gdpval)) {
+      if (!estimated.has(slug)) measured[slug] = score;
+    }
+    gdpEstimator = {
+      gdpvalVersion,
+      profiles: capabilityProfiles,
+      fit: fitGdpEstimator(measured, capabilityProfiles),
+    };
+  }
+  return gdpEstimator.fit;
+}
+
+/** The estimate for a resolved slug at an effort level (null = plain Briefcase). */
+function estimatedGdpOf(slug: string, level: EffortLevel | null): number | null {
+  const fit = gdpEstimatorInfo();
+  if (!fit) return null;
+  const briefcase =
+    level === null
+      ? plainCapabilityOf(slug, 'briefcase')
+      : (valueAtLevel(capabilityLevels, slug, level, (p) => p.briefcase) ??
+        plainCapabilityOf(slug, 'briefcase'));
+  return briefcase === null ? null : estimateGdp(fit, briefcase);
 }
 
 /** The plain GDPval value of an already resolved slug: direct key, else token-set synonym. */
@@ -1389,9 +1468,13 @@ export function lookupGdpAt(ref: string, level: EffortLevel | null): number | nu
   const slug = resolveSlug(ref);
   if (!slug) return null;
   const plain = plainGdpOf(slug);
-  if (level === null) return plain;
+  if (level === null) return plain ?? estimatedGdpOf(slug, null);
   if (cfg.gdpval_builtin && Object.hasOwn(cfg.gdpval_builtin, slug)) return plain;
-  return valueAtLevel(gdpvalLevels, slug, level, (v: number) => v) ?? plain;
+  return (
+    valueAtLevel(gdpvalLevels, slug, level, (v: number) => v) ??
+    plain ??
+    estimatedGdpOf(slug, level)
+  );
 }
 
 /**

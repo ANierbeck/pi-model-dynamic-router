@@ -11,6 +11,8 @@ export interface OverviewRow {
   ref: string;
   /** null when no GDPval scrape or config value exists for the model. */
   gdpval: number | null;
+  /** True when `gdpval` is the Briefcase estimate, not an AA measurement: printed as `~score`. */
+  gdpvalEstimated?: boolean;
   /** null until a stream of this model completed in this process. */
   latencyMs: number | null;
   /** null until a stream of this model completed in this process. */
@@ -124,7 +126,7 @@ export function formatOverviewTable(rows: OverviewRow[], nameWidth: number): str
   const body = rows.map((r, i) => {
     const values = [
       names[i],
-      r.gdpval === null ? DASH : String(Math.round(r.gdpval)),
+      r.gdpval === null ? DASH : `${r.gdpvalEstimated ? '~' : ''}${Math.round(r.gdpval)}`,
       r.latencyMs === null ? DASH : String(Math.round(r.latencyMs)),
       r.tps === null ? DASH : String(Math.round(r.tps)),
       r.price,

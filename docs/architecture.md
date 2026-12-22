@@ -202,6 +202,7 @@ Modules without their own heading above. One row per file, so every `src/` modul
 | `src/effort-level.ts` | Pure parser for the effort level a benchmark variant text names (GDPval display-name parenthesis, models-page suffix), plus the `slug@level` key of the level stores and the nearest-lower-level lookup over them (ADR-0038, ADR-0039) |
 | `src/effective-effort.ts` | The effort level Pi will actually run for a model: pi-ai's `clampThinkingLevel` (an unsupported level clamps up first, then down; no reasoning means `off`) |
 | `src/group-bounds.ts` | The one-line summary of a group's floors and caps (absolute and pct-of-pool forms) shown under the group header in `/router` (pure) |
+| `src/gdp-estimate.ts` | The Briefcase -> GDPval line (Theil-Sen fit over the slugs with both values, trusted only on enough pairs and a strong rank correlation) that scores models AA has not benchmarked on GDPval-AA (pure) |
 | `src/effort-levels-report.ts` | The `/router levels [filter]` reply: GDPval and capability scores per effort level by AA slug, read from the two level stores (pure) |
 | `src/gdpval-levels.ts` | Pure reader of GDPval Elo per effort level from the models-page records; fills the keys the GDPval page's own rows missed |
 | `src/agent-capability.ts` | Curated non-agent model families (config-driven routing data); keeps them out of main-agent work |

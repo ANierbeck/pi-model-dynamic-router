@@ -22,6 +22,17 @@ const row = (over: Partial<OverviewRow> = {}): OverviewRow => ({
   ...over,
 });
 
+describe('formatOverviewTable — estimated GDPval', () => {
+  it('marks an estimated score with a tilde so it is never read as measured', () => {
+    const [est, measured] = formatOverviewTable(
+      [row({ gdpval: 1769.8, gdpvalEstimated: true, ref: 'a/new' }), row({ ref: 'a/old' })],
+      30
+    ).slice(2);
+    expect(est).toMatch(/a\/new\s+~1770\s/);
+    expect(measured).not.toContain('~');
+  });
+});
+
 describe('formatOverviewTable — unknown values are not invented', () => {
   it('prints a dash for a GDPval that was never scraped, not the 50 default', () => {
     const body = formatOverviewTable([row({ gdpval: null, ref: 'ollama/gemma4:12b' })], 30)[2];

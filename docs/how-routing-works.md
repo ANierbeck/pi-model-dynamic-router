@@ -286,6 +286,7 @@ To override the router for one prompt, start it with `HINT: <group>` or
 | **Classifier / chain** | What decides the category: Laya, then the local Ollama chain, then the cloud chain. |
 | **Model ref** | `provider/model-id`, as Pi names models. |
 | **GDPval** | Artificial Analysis's quality score for a model. Higher is better; the router uses it for floors and ceilings, absolute or as a percentage of the pool's best. |
+| **Estimated GDPval** | The Briefcase value of a model AA has not benchmarked on GDPval-AA, put through a line fitted on the models that have both; `~score` in `/router`, never overrides a measured value (ADR-0041). |
 | **Score column** | A task-specific benchmark column (Briefcase, reasoning, coding) a group may rank by (`score_by`). |
 | **Billing tier** | How a model is paid for: free, subscription, local, pay-per-token. Ordering by it is what makes `tiered` groups cheap. Not the same as a quality band. |
 | **Quality window** | Models within 5 % of the best score count as equal; then price decides. |
