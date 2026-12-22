@@ -257,4 +257,18 @@ describe('resolveSlug: capability-only exact match beats fuzzy score-key match',
     expect(metrics.lookupGdpMeasured('openrouter/z-ai/glm-5.4')).toBe(1700);
     expect(metrics.isGdpEstimated('openrouter/z-ai/glm-5.4')).toBe(false);
   });
+
+  it('an exclusion-vetoed ref never resolves through a capability-only key', async () => {
+    const { metrics } = await world({ 'ocr-5-4': { briefcase: 1500 } });
+    expect(metrics.resolveSlug('acme/ocr-5-4')).toBeNull();
+    expect(metrics.lookupGdp('acme/ocr-5-4')).toBeNull();
+  });
+
+  it('a bare-major ref is not captured by an exact capability-only key', async () => {
+    const { metrics } = await world(
+      { 'glm-5': { briefcase: 1500 }, 'glm-5-3': { briefcase: 1600 } },
+      { builtin: { 'glm-5-3': 1664.68 } }
+    );
+    expect(metrics.resolveSlug('openrouter/z-ai/glm-5')).toBe('glm-5-3');
+  });
 });

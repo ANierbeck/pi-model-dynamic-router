@@ -335,12 +335,16 @@ export function matchSlugExact(ref: string, gdpvalSlugs: string[]): string | und
  * the raw number tuple must match exactly, and the variant veto is applied.
  * Used in resolveSlug to let an unambiguous capability-profile key win over
  * a fuzzy score-key match (e.g. openrouter/z-ai/glm-5.4 → capability key
- * 'glm-5-4' instead of fuzzy score key 'glm-5-3'). Returns the slug, or
+ * 'glm-5-4' instead of fuzzy score key 'glm-5-3'). Only multi-part version
+ * tuples are eligible: bare-major and other single-number refs keep the
+ * existing fuzzy/same-major-newest behavior. Exclusion-vetoed refs also
+ * fall through to matchSlug, which returns null. Returns the slug, or
  * undefined when no strict exact match exists.
  */
 export function matchSlugExactStrict(ref: string, slugs: string[]): string | undefined {
-  const normalized = normalizeModelId(ref);
   const refNums = extractTokens(normalizeSpacedId(ref)).numbers;
+  if (refNums.length < 2 || shouldExclude(ref)) return undefined;
+  const normalized = normalizeModelId(ref);
   for (const slug of slugs) {
     if (normalized !== normalizeModelId(slug)) continue;
     if (!isExactTuple(extractTokens(normalizeSpacedId(slug)).numbers, refNums)) continue;

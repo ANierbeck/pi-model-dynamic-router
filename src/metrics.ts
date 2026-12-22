@@ -17,8 +17,8 @@
 //   Stage 2a: exact normalized score-key match (matchSlugExact) — measured
 //             data keeps priority over any estimate.
 //   Stage 2b: strict exact capability-only match (matchSlugExactStrict) —
-//             normalized form AND raw number tuple, with variant veto; wins
-//             over a fuzzy score-key match.
+//             normalized form AND multi-part raw number tuple, with variant
+//             veto and exclusion rules; wins over a fuzzy score-key match.
 //   Stage 2c: algorithmic fuzzy matcher (slug-matcher.ts matchSlug) — cheap,
 //             deterministic last resort.
 //   Stage 3: capability-only fuzzy fallback for models AA has not benchmarked.
@@ -405,12 +405,13 @@ export function resolveSlug(ref: string): string | null | undefined {
   if (exactScore !== undefined) return canon.get(exactScore) ?? exactScore;
 
   // Stage 2b: strict exact capability-only match — an unambiguous exact hit
-  // on a capability-profile key (normalized form AND raw number tuple, with
-  // variant veto) wins over a FUZZY score-key match. Without this,
-  // openrouter/z-ai/glm-5.4 fuzzily resolved to measured score key glm-5-3
-  // although capability_profiles carries the exact key glm-5-4.
+  // on a multi-part-version capability-profile key (normalized form AND raw
+  // number tuple, with variant veto and exclusion rules) wins over a FUZZY
+  // score-key match. Without this, openrouter/z-ai/glm-5.4 fuzzily resolved
+  // to measured score key glm-5-3 although capability_profiles carries the
+  // exact key glm-5-4. Single-number and excluded refs stay on the old path.
   const exactCap = matchSlugExactStrict(ref, capOnly);
-  if (exactCap !== undefined) return canon.get(exactCap) ?? exactCap;
+  if (exactCap !== undefined) return exactCap;
 
   // Stage 2c: fuzzy score-key match (rest of matchSlug: exclusion, fuzzy)
   const matched = matchSlug(ref, slugKeys);

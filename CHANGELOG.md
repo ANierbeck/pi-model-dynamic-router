@@ -88,6 +88,13 @@
 
 ### Fixed
 
+- **Exact capability-profile matches no longer bypass exclusions or capture
+  bare-major refs.** The new capability-only stage could resolve an excluded
+  special-purpose ref through its capability profile, and an exact key such
+  as `glm-5` could capture a bare-major ref before the existing
+  same-major-newest fallback. The stage now applies only to non-excluded refs
+  with multi-part version tuples; exact measured score-key matches keep
+  priority.
 - **Capability columns are filled again: `design`, `planning` and
   `code_complex` ranked on 47 frozen profiles.** AA moved the briefcase, coding
   and reasoning fields off the GDPval page. The extractor returned 0 profiles

@@ -1,7 +1,7 @@
 # An explicit minor-version ref resolves to the newest same-major slug (glm-5.4 → glm-5-3)
 
 **Status:** done (2026-12-22) — option A implemented red-first; full gates
-green (4334 passing / 3 skipped). Root cause proven by direct probe. Sibling
+green (4336 passing / 3 skipped). Root cause proven by direct probe. Sibling
 plans:
 [empty planning group](2026-12-22-planning-group-empty.md),
 [resolve fallback not visible](2026-12-22-resolve-fallback-not-visible.md).
@@ -67,4 +67,6 @@ change. Any option lands red-first (§4) against the pinned tests listed above.
 2. **Decided 2026-12-22, clarified 2026-12-22:** measured-always-wins stays
    absolute per resolved model (ADR-0041); cross-model ranking and tie-breaks
    remain numeric.
-3. **Decided 2026-12-22:** version-less refs keep same-major-newest unchanged.
+3. **Decided 2026-12-22, clarified 2026-12-22:** version-less refs keep
+   same-major-newest unchanged; stage 2b applies only to multi-part number
+   tuples, so bare-major and other single-number refs stay on the old path.
