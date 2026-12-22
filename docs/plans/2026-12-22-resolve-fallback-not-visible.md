@@ -1,8 +1,8 @@
 # resolve_model_group labels fallback-group candidates as the requested group
 
 **Status:** done (2026-12-22) — tool-output-only scope implemented red-first;
-full gates green (4334 passing / 3 skipped). Root cause proven in code and by
-a live probe.
+full gates green (4336 passing / 3 skipped), merged in PR #260 (`de5cd4f`).
+Root cause proven in code and by a live probe.
 Sibling plans: [empty planning group](2026-12-22-planning-group-empty.md)
 (the trigger that makes the cascade fire today),
 [versioned-ref slug resolution](2026-12-22-versioned-ref-slug-resolution.md).
@@ -18,6 +18,12 @@ with the REQUESTED name and method, `details.group: name`); live probe
 2026-12-22: `resolve_model_group` for `planning`, `standard`, `design`
 and `code_complex` returned the same 8 candidates (`mistral-5-0-flash`
 top) — `planning` and `design` are cascade lists.
+
+Post-fix recheck at `de5cd4f` (implementation `de84165`, merged PR #260):
+`Router.resolve` starts at `src/routing.ts:1101`; `resolve_model_group` is
+`src/tools.ts:203–255`; `GroupResolution` with `group?` and `requestedGroup?`
+is `src/types.ts:917–929`. The merge tree is identical to the reviewed PR head
+`7706c54`.
 
 ## Problem
 

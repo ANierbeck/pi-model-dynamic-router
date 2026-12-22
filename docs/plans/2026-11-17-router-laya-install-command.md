@@ -65,4 +65,4 @@ manifest, which proves the refusal without network access.
 - [x] `src/laya-install-command.ts`: platform verdict, offer, config merge, status, wizard
 - [x] `/router laya` wired into `src/commands.ts` and the subcommand table
 - [x] CHANGELOG, `docs/plans/README.md` row, plan Status → done
-- [ ] Gates (green locally; CI and the PR still to do): tsc, lint, format, full vitest, PR
+- [x] Gates (green locally and in CI; merged in PR #185): tsc, lint, format, full vitest

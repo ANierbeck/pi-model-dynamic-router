@@ -1,8 +1,8 @@
 # The GDPval scrape drops most leaderboard rows
 
 **Status:** in progress (2026-12-21): J0, J1, J2 and J4 done, J3 dropped,
-review round fixed (`test/identity-join-review.test.ts`); open: the PR and the
-live check after the next scan. Approved by the owner, with two additions of the
+review round fixed (`test/identity-join-review.test.ts`); PR #253 merged as
+`003c90d`; open: the live check after the next scan. Approved by the owner, with two additions of the
 same day: the rows the scrape cannot join are kept as a raw store (step 7),
 and a cheap or free model as a fallback is to be evaluated, not assumed
 (step 8, decision 3). Related: the store no longer loses data when this

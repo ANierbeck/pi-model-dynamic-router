@@ -1,6 +1,9 @@
 # The router's quality measure ignores the effort level the routing runs at
 
-**Status:** approved 2026-12-22 (owner: decisions 1–5 and ADR-0038 accepted); in progress from step (a). Proposed 2026-12-21. Revised the same day after the owner
+**Status:** approved 2026-12-22 (owner: decisions 1–5 and ADR-0038 accepted);
+steps (a)–(d) and (g) done, (h) partly done, (e)/(f) not started. The data
+layer and `/router levels` merged in PR #256 (`a020886`). Proposed 2026-12-21.
+Revised the same day after the owner
 discussion: solutions 1, 2 and 4 agreed in direction; the group floors move
 with the benchmark (relative floors), a problem that lives in its own plan,
 [`2026-11-24-relative-group-thresholds.md`](2026-11-24-relative-group-thresholds.md).
@@ -197,8 +200,8 @@ departures get a new ADR):
   rows; the level stores never hold back the scrape stamp. Level-aware lookup with clamping and the nearest-lower fallback, per
   store (red: `minimal` resolves to the nearest lower measured level; a
   family with variant entries never falls back to its plain key).
-- (e) **Not started — waits for the relative-floors plan (#254), ADR-0038
-  Consequences.** `resolveGroup` / `applyGroupFilters`, the score sort and the
+- (e) **Not started — waits for the relative-floors plan (PR #258; gates
+  merged, open decision 1), ADR-0038 Consequences.** `resolveGroup` / `applyGroupFilters`, the score sort and the
   `score_by` sort take the level — only together with or after the
   relative-floors plan (red: a floor only the max variant passes no longer
   admits the model at `low`; a coding sort at `low` reorders by the `low`

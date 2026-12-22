@@ -1,15 +1,11 @@
 # Laya sidecar distribution: give every user a classifier they can actually run
 
-**Status:** done 2026-11-13 except the release action; **2.0.0 release blocker since 2026-11-08** (owner:
-"everything Laya" ships before the release). Owner decisions 1–4 are
-made (see below); the merge documents Laya as experimental (commit
-`fe9d913`). Remaining work: only the weights publish (live-queue parity DONE
-2026-11-13, 259/260; packaging DONE 2026-11-12 via PR #157/#159; per-platform
-install docs DONE; `/health` contract tests done 2026-11-08). The weights
-publish is a release action — separate explicit owner approval per AGENTS.md
-§1. All plan steps are checked; nothing in this plan is open except that action. The Linux/Windows latency measurement is WAIVED
-(owner 2026-11-08: modern PCs are assumed similar). The r2 weights publish
-is a release action — separate explicit approval per AGENTS.md §1.
+**Status:** done 2026-11-28 — the weights publish shipped as GitHub Release
+`laya-router-v1.0.0` (tag on `c0783a6`). Owner decisions 1–4 are made; the
+merge documents Laya as experimental (commit `fe9d913`). Packaging PR
+#157/#159, live-queue parity 259/260, per-platform install docs and `/health`
+contract tests are done. The Linux/Windows latency measurement is WAIVED
+(owner 2026-11-08: modern PCs are assumed similar). No plan step remains open.
 
 This plan decides what the merged feature can promise users (AGENTS.md §11: one problem per plan — the `laya-spike` → `main` merge itself is not a plan).
 

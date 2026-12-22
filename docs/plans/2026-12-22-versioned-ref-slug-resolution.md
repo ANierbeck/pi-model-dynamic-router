@@ -1,7 +1,8 @@
 # An explicit minor-version ref resolves to the newest same-major slug (glm-5.4 → glm-5-3)
 
 **Status:** done (2026-12-22) — option A implemented red-first; full gates
-green (4336 passing / 3 skipped). Root cause proven by direct probe. Sibling
+green (4336 passing / 3 skipped), merged in PR #260 (`de5cd4f`). Root cause
+proven by direct probe. Sibling
 plans:
 [empty planning group](2026-12-22-planning-group-empty.md),
 [resolve fallback not visible](2026-12-22-resolve-fallback-not-visible.md).
@@ -23,6 +24,12 @@ and `zai-glm-latest` must keep resolving to `zai-glm-5-3`),
 `test/slug-resolution.test.ts`, `test/unified-slug-resolution.test.ts`,
 `test/metrics-lookup-fallback.test.ts`, `test/slug-canon-dedup.test.ts`
 (`glm-52` and `glm-5-2` stay distinct).
+
+Post-fix recheck at `de5cd4f` (implementation `de84165`, review guard
+`3980b08`, merged PR #260): `resolveSlug` is `src/metrics.ts:331`, stage 2b
+calls `matchSlugExactStrict` at `src/metrics.ts:413`, and the strict matcher is
+`src/slug-matcher.ts:344`; the fuzzy `matchSlug` starts at line 366. The merge
+tree is identical to the reviewed PR head `7706c54`.
 
 ## Problem
 
