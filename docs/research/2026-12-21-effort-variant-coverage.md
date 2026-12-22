@@ -82,7 +82,87 @@ per model — but only for the model's DEFAULT variant (one record per model,
 An effort-aware cost ranking would have to measure locally (the decision log
 already records per-turn usage).
 
-## 6. Not checked
+## 6. Capability columns (`briefcase`, `coding`, `reasoning`)
+
+`extractCapabilityProfiles` (Stage 2) reads the `initialModels` records of
+the same GDPval page: 27 records, ONE per slug (measured on the 20:57 page;
+no slug has a second record). The record's own name says which variant it
+is: Max 15 (6 of them "Max, Default Fallback"), High 1, Xhigh 1, a date
+token 1, no token 9. So the columns `design` (briefcase), `code_complex`
+(coding) and `planning` (reasoning) rank by are mostly max-effort values,
+and AA publishes no per-level values for them on this page. They only order
+within a group; the gates are on GDPval.
+
+*Superseded the same evening by §8:* the page these fields moved to (the AA
+models leaderboard) does carry them per effort level. Since PR #257 the
+router reads them there.
+
+## 7. The 20:57 page: new rows, Mistral
+
+Same day, 20:57: 333 rows (+10, none gone). The ten new rows are Claude
+Opus 5.6 and Sonnet 5.6, five effort levels each, every one marked
+"Default Fallback" (so the marker does not identify a single default
+variant). Their spread is much flatter than the 5.5 generation:
+
+| family | max | xhigh | high | medium | low |
+|---|---|---|---|---|---|
+| Claude Opus 5.6 | 1766 | 1717 | 1682 | 1655 | 1655 |
+| Claude Sonnet 5.6 | 1801 | 1751 | 1709 | 1609 | 1565 |
+
+Mistral: still the same 14 rows (Mistral Large 4 Preview 1434 the highest;
+Mistral Medium 3.5 771). **No GDPval row for Mistral 5** (Flash, Nano) and
+none for the released Mistral Large 4. AA's models leaderboard lists them
+with an Intelligence Index (Mistral 5 Flash (Max) 36.7, Mistral 5 Nano
+(Max) 33.3, Mistral Large 4 (High) 24.4) and other benchmarks, but without
+a `gdpval-aa-normalized` value. Pi knows `mistral-bridge/mistral-5-0-flash`
+and `mistral-bridge/mistral-5-0-nano` under AA's exact slugs, so the
+identity join picks them up as soon as AA publishes GDPval rows; until then
+they are unscored (score-sources plan, 2026-12-21).
+
+## 8. Per-level values on the AA models leaderboard (measured 2026-12-21, evening)
+
+Source: the models leaderboard page (`leaderboard_models_url`), 320 records,
+217 slugs, read with the parser PR #257 shipped (`src/aa-models-page.ts`).
+Each record carries `release.slug` (Pi's id form) and a `suffix` naming the
+variant.
+
+- **Suffix vocabulary → level.** `Low` 18, `Medium` 15, `High` 25, `Xhigh` 16,
+  `Max` 19, each also as "…, Default Fallback" (5 each; the marker is not a
+  level), `Non-reasoning` 29 (→ `off`), `Reasoning` 25 (no level), `Minimal`
+  1, no suffix 139. Nine one-off suffixes are decorations, some next to a
+  level token ("Max, Based on GLM-5.3", "Daybreak Blue, max", "Persistent",
+  "64K Context"). The same comma-token rule as for the GDPval display names
+  reads all of them.
+- **Multi-level families.** 29 slugs carry ≥2 effort levels; most common
+  sets: low/medium/high/xhigh/max (8), low/medium/off (2),
+  low/medium/high/xhigh (2), off + all five (2).
+- **Per-level coverage and spread** (families with ≥2 levels carrying the
+  column; spread = max − min across levels):
+
+  | Column | Families | Median spread | Max spread |
+  |---|---|---|---|
+  | gdpval (`gdpval-aa-normalized`) | 13 | 285 | 652 |
+  | briefcase (`aa-briefcase`) | 24 | 305 | 620 |
+  | coding (3000 × best catalog-rule evaluation) | 24 | 564 | 1636 |
+  | reasoning (⅓ II + ⅓ omniscience + ⅓ 100 × hle-diamond) | 20 | 14.6 | 33.7 |
+
+  For comparison, the GDPval page has 37 families with ≥2 level rows: it
+  stays the broader per-level GDPval source; the models page is the only
+  per-level source for the three capability columns.
+- **Examples, low → max:** Claude Sonnet 5.5 gdpval 1185 → 1838, briefcase
+  1268 → 1804, coding 606 → 1955, reasoning 21.3 → 45.2. Claude Opus 5.6
+  gdpval 1655 → 1766, coding 1971 → 2329, reasoning 64.0 → 69.9 (flat).
+  GPT-6.3 Astra has no GDPval value but briefcase 1168 → 1750 and coding
+  1455 → 2486.
+- **Since PR #257** the persisted profile takes each column's maximum across
+  the variants (two columns can come from different variants). That is the
+  same overestimate this research note found for GDPval in §2, now for the
+  columns `code_complex`, `design` and `planning` sort and gate by.
+- **`planning` gate.** `planning` has `min_score: 35` on `reasoning`
+  (absolute). At `low`, Claude Sonnet 5.5 (21.3) would fail it and Claude
+  Opus 5.6 (64.0) would pass; at `max` both pass.
+
+## 9. Not checked
 
 - Whether AA publishes a structured effort field on another endpoint.
 - The AA methodology page itself (the scale anchor is cited from third-party

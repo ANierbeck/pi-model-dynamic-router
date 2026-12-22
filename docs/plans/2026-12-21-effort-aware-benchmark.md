@@ -1,86 +1,220 @@
 # The router's quality measure ignores the effort level the routing runs at
 
-**Status:** proposed (2026-12-21); owner direction the same day ("the effort
-variants must be included; the thresholds must be adapted to the benchmark
-reality"). Sequences AFTER
+**Status:** approved 2026-12-22 (owner: decisions 1–5 and ADR-0038 accepted); in progress from step (a). Proposed 2026-12-21. Revised the same day after the owner
+discussion: solutions 1, 2 and 4 agreed in direction; the group floors move
+with the benchmark (relative floors), a problem that lives in its own plan,
+[`2026-11-24-relative-group-thresholds.md`](2026-11-24-relative-group-thresholds.md).
+Revised again 2026-12-22 after PR #257: the capability columns now come from
+the AA models page, which carries them **per effort level**, so the former
+"capability columns stay single-variant" limit is gone and the columns are in
+scope (solution 1b).
+Supersedes [`2026-11-24-gdpval-effort-variant.md`](2026-11-24-gdpval-effort-variant.md)
+(its premise — the bare slug carries the Low variant — no longer holds since
+the identity join, PR #253). Sequences AFTER
 [`2026-12-21-builtin-scores-vs-current-aa.md`](2026-12-21-builtin-scores-vs-current-aa.md)
-(PR #255, decision 1 open): its merge-order change is the precondition —
-this plan adds the effort dimension on top of it. Measurements:
-[`docs/research/2026-12-21-effort-variant-coverage.md`](../research/2026-12-21-effort-variant-coverage.md).
+(PR #255, decision 1 open). Measurements:
+[`docs/research/2026-12-21-effort-variant-coverage.md`](../research/2026-12-21-effort-variant-coverage.md)
+(§8 for the models page).
 
-**Problem:** The router scores every model with ONE Elo — the highest effort
-variant — although the benchmark publishes per-effort rows and the routing
-itself runs at a selectable thinking level. Of the 323 AA rows (2026-12-21),
-43 families carry 2-5 effort variants with a median spread of 285 and a max
-of 652 Elo; the extractor discards the lower variants (`shadowed`), the score
-keys carry no effort, and the group decision (`min_gdpval` floors, score
-sort) never sees the request's level. So `claude-sonnet-5-5` at `low` is
-credited 1838 although the measured value is 1185, and it crosses the
-`design` floor (1600) only on paper. The floors themselves (trivial 0,
-standard 300, design 1600, code_complex 1630) were calibrated against values
-that no longer exist in the store (hand-set builtins and the old
-extractor's Low-variant bug). One problem: the measure the router ranks and
-gates with is neither the benchmark's nor the configuration the request
-actually runs at.
+**Problem:** The router gives every model ONE value per measure, taken from
+its highest effort variant, although AA publishes values per effort level and
+the routing itself runs at a selectable thinking level.
 
-**Solution (proposal):**
+- **GDPval:** of the 323 AA rows (2026-12-21, morning), 43 families carry 2–5
+  effort variants, median spread 285 Elo, max 652. The extractor discards the
+  lower variants (`shadowed`), the score keys carry no effort, and the group
+  decision (`min_gdpval` floors, score sort) never sees the request's level.
+  `claude-sonnet-5-5` at `low` is credited 1838 although the measured value
+  is 1185, and it crosses the `design` floor (1600) only on paper.
+- **Capability columns** (since PR #257): `buildCapabilityProfiles` stores each
+  column's maximum across a slug's variants. On the models page 24 families
+  carry `briefcase` and `coding` at ≥2 levels (median spread 305 and 564), 20
+  carry `reasoning` (median 14.6). `claude-sonnet-5-5` sorts in `code_complex`
+  with coding 1955 (max) where `low` measures 606, and passes `planning`'s
+  `min_score: 35` with reasoning 45.2 where `low` measures 21.3.
 
-1. **Store every effort variant.** The scrape adds keys `slug@level` next to
-   the plain `slug` key, which keeps today's meaning (highest variant) — no
-   existing reader is forced to change. Level mapping from the displayName
-   token: low/medium/high/xhigh/max as named; "Non-reasoning" → `off`;
-   "Reasoning" and pure decorations (dates, Beta, "Based on …") stay on the
-   plain slug.
-2. **Effort-aware lookup with per-model clamping.** The effective level of a
-   candidate is pi-ai's `clampThinkingLevel(model, requested)` (verified in
-   pi 1.10.0: unsupported levels clamp up first, then down). Score
-   resolution: `slug@level` → fallback plain `slug` → builtin (the #255
-   order) → unscored.
+**Solution:**
+
+1. **Store every effort variant** — one level parser, two sources. Both keep
+   the plain `slug` key with today's meaning (highest variant; per column for
+   the profiles), so no existing reader is forced to change, and add
+   `slug@level` keys next to it.
+   - **Level parser (shared).** Input: the variant text of a source — the
+     parenthesis of a GDPval display name, or the models page's `suffix`.
+     Split on commas; the level is the token among
+     `minimal`/`low`/`medium`/`high`/`xhigh`/`max` (case-insensitive);
+     "Default Fallback" is a marker, not a level ("High, Default Fallback" is
+     `high`); `Non-reasoning` → `off`; `Reasoning`, dates, "Beta",
+     "Based on …", "Persistent", "64K Context" carry no level and stay on the
+     plain slug. AA publishes one `Minimal` record today, so `minimal` is in
+     the vocabulary.
+   - **1a. GDPval:** `gdpval_scores['slug@level']` from the GDPval page
+     (37 families with ≥2 level rows — the broader per-level GDPval source).
+     The models page's `gdpval-aa-normalized` carries identical values (152 of
+     152 compared,
+     [`2026-12-21-benchmark-source-selection.md`](../research/2026-12-21-benchmark-source-selection.md) §4), keyed by slug,
+     and fills a `slug@level` the display-name join missed.
+   - **1b. Capability columns:** `capability_profiles['slug@level']` from the
+     models page records (the only per-level source for `briefcase`, `coding`,
+     `reasoning`). Same column rules as PR #257 (catalog rule for `coding`,
+     `max` across the coding evaluations, 0 = not measured); only the
+     per-slug maximum across variants becomes a per-level entry plus the
+     plain key.
+2. **Effort-aware lookup** (`lookupGdp` and `lookupCapability` in `src/metrics.ts`). Per
+   candidate:
+   1. *Effective level* = pi-ai's `clampThinkingLevel(model, requested)`
+      (pi 1.10.0: an unsupported level clamps up first, then down; a model
+      without `reasoning` runs at `off`). This is the level Pi will actually
+      run; the router computes it before the choice instead of Pi after it.
+   2. *Value at that level*: `slug@<effective>`.
+   3. *No entry for that level* (e.g. `minimal` for most families, or a
+      family AA measured only at some levels): the nearest measured level,
+      the LOWER one first, then the higher one. Never the plain slug for a
+      family that has variant entries in that store — the plain key is the
+      highest variant, exactly the overestimate this plan removes.
+   4. *No variant entries at all* (111 of 214 GDPval families; most slugs on
+      the models page): the plain slug, then the builtin (the #255 order),
+      then unscored.
+   The fallback runs per store: a family can have GDPval variants but a
+   single capability record, or the reverse (GPT-6.3 Astra has capability
+   values per level and no GDPval at all).
 3. **The group decision sees the level.** `resolveGroup` /
-   `applyGroupFilters` and the score sort receive the turn's thinking level
-   and use the level-specific score; the decision log and the pool replay
-   record the effective level so a decision stays reproducible.
-4. **Floors recalibrated on the current measure.** First a measurement
-   (which Pi-known models cross which floor at which level), then a config
-   change with the new values as an owner decision with that data in hand —
-   its own commit.
-5. **Cost stays per model.** The AA payloads carry no per-effort cost (the
-   models payload has cost/time per task only for the default variant);
-   recorded in the research note §5. Effort remains a quality lever.
+   `applyGroupFilters`, the score sort and the `score_by` column sort receive
+   the turn's thinking level and use the level-resolved values, so the same
+   group can admit a different pool at `low` than at `max`. The classifier's
+   GROUP choice is unchanged. The decision log and the pool replay record the
+   effective level so a decision stays reproducible. The persist path
+   (`generateDynamicConfig`, ADR-0010) has no turn. Live resolution
+   intersects with the persisted group list (`resolveGroup`,
+   `src/routing.ts`), so the persisted list must be a superset of every
+   level's pool: persist keeps the plain (highest-variant) values — never
+   below any level's value — and must not prune by the level- and
+   pool-dependent quality gates (the relative floors). Otherwise a model the
+   scan dropped at max effort could never be admitted at a lower level whose
+   relative floor it passes. This departs from ADR-0010's "display, live and
+   persist agree by construction" and is recorded in ADR-0038 (step 0).
+4. **Floors move with the benchmark.** Owner decision 2026-12-21: no fixed
+   floor numbers; floors are relative to the scored pool. Handled by
+   [`2026-11-24-relative-group-thresholds.md`](2026-11-24-relative-group-thresholds.md),
+   whose pool base is computed with THIS plan's level-aware values.
+   Sequencing constraint: level-aware gates (step d) must not land before
+   relative floors. With today's absolute floors `design` (1600) admits
+   nobody at `medium` (Opus 5.5 1593, Sonnet 5.5 1329, Haiku 5.5 1285), and
+   every such turn would fall through to the fallback group. The same holds
+   for `planning`'s absolute `min_score: 35` on `reasoning`: the
+   relative-thresholds plan covers `min_gdpval` and the `score_by` band but
+   not `min_score` (open decision 4).
+5. **Cost stays per model.** The AA payloads carry no per-effort cost;
+   effort remains a quality lever (research note §5).
+6. **The drift alarm counts plain slugs.** `assessCapabilityColumns` (PR #257)
+   compares a column's profile count with the last good scrape. With
+   `@level` keys in the same store, the first scrape after this change would
+   raise the count by the level entries and lower the "half" threshold's
+   meaning. The alarm counts plain-slug profiles only; the `@level` entries
+   follow their plain slug in the retention diff (same scrape, same rows).
 
-**Open decisions (owner):**
+**Known limits:**
 
-1. **#255 decision 1 first** (AA wins where it has a row, builtins fill
-   gaps) — this plan builds on that order. Recommendation: approve.
-2. **Floors and ranking at the requested level** (as in solution 3), with
-   the plain-score fallback when a model has no row for the clamped level?
-   Recommendation: yes; the alternative (floors against the highest variant,
-   today's behavior) keeps the 652-point error.
-3. **New floor values** — decided after the measurement step (a), with the
-   crossing table in `docs/research/`.
-4. **"Reasoning" rows** (36, mostly single-variant families): keep them on
-   the plain slug (recommendation) or map them to a level?
-5. Cosmetic: does `/router` show per-level scores? Optional, can ride along.
+- The models page lists the current generation only (217 slugs; e.g. no
+  `claude-opus-4-*`). Older families keep a single, plain value per column.
+- 13 families carry GDPval per level on the models page, 37 on the GDPval
+  page; families without per-level rows keep their plain value (fallback 2.4).
+- `reasoning` moves little with the level for some families (Opus 5.6: 64.0
+  → 69.9) and a lot for others (Sonnet 5.5: 21.3 → 45.2); the values are AA's,
+  not smoothed.
+
+**ADRs this plan touches** (read 2026-12-21; ADRs are immutable, §12 —
+departures get a new ADR):
+
+- **ADR-0012** (model identity): scores are keyed by slug, and Decision 3
+  keeps "score-different twins" as distinct identities. Effort variants are
+  the opposite case — ONE model identity whose value depends on a run-time
+  setting. That is ADR-0038 (step 0, proposed). Constraints kept: every
+  lookup goes
+  through `resolveSlug` (strip `@level`, resolve the base slug, then pick the
+  level); dedup and the same-provider cluster collapse run on the plain slug
+  BEFORE any level lookup, so one model never yields several candidates; an
+  explicit `null` on the base slug excludes every level; the token-set
+  fallback never sees an `@level` key; the self-heal and the scan-sanity
+  counts treat `@level` keys as part of their base slug.
+- **ADR-0010** (one group-filter rule set): the level reaches
+  `applyGroupFilters` through `GroupFilterLookups`, the mechanism the ADR
+  provides; the persist-path departure above goes into ADR-0038; the
+  parity test (`test/group-filter-parity.test.ts`) gets level cases.
+- **ADR-0023** (cap and quality window; round 2: `score_by`): the window's
+  "group's best score", the `max_gdpval` cap and the `score_by` sort use the
+  level-resolved value.
+
+**Open decisions (owner):** all decided 2026-12-22.
+
+1. ~~**#255 decision 1 first**~~ — **decided 2026-12-22: approved** (AA
+   wins where it has a row, builtins fill gaps); this plan builds on that
+   order.
+2. **"Reasoning" rows** (36 GDPval rows, 25 models-page records, mostly
+   single-variant families) — **decided 2026-12-22: they stay on the plain
+   slug.**
+3. `/router` shows per-level values — **decided 2026-12-22: yes**, it rides
+   along in step (h); the exact form is tuned once it can be seen.
+4. **`planning`'s `min_score: 35`** — **decided 2026-12-22: option (a).**
+   Level-aware `reasoning` makes this
+   absolute floor bite at low levels (Sonnet 5.5 at `low`: 21.3). Options:
+   (a) the relative-thresholds plan gives `min_score` a pct form too, and the
+   level-aware column reaches the gate only with it (recommendation — same
+   rule as `min_gdpval`, one sequencing constraint); (b) `min_score` keeps
+   reading the plain (highest-variant) value while the sort is level-aware;
+   (c) accept that `planning` at a low level admits fewer models and falls
+   through more often.
+5. **One step or two for the capability columns?** — **decided 2026-12-22:
+   one plan, separate commits (steps a/b vs c), one PR.** Level-aware GDPval
+   and level-aware columns share the parser and the lookup.
 
 **Steps (after approval, red-first):**
 
-- (a) Measurement: per-level floor-crossing table for the Pi-known models →
-  `docs/research/` (informs decision 3; no code).
-- (b) Extractor: store `slug@level` keys (red: a lookup at a level returns
-  that variant's Elo, not the family's highest).
-- (c) Clamp-aware lookup; `resolveGroup`/`applyGroupFilters` and the sort
-  take the level (red: a floor only the max variant passes no longer admits
-  the model at `low`).
-- (d) Decision log + pool replay carry the effective level (red: a replay
+- (0) ADR-0038 (accepted 2026-12-22,
+  [`0038-effort-level-as-scoring-dimension.md`](../adr/0038-effort-level-as-scoring-dimension.md)):
+  the effort level is a scoring dimension of one model identity (carve-out
+  from ADR-0012 Decision 3) and the persisted group list is
+  level-independent (departure from ADR-0010). Owner accepts it before code.
+- (a) Shared level parser (red: "High, Default Fallback" → `high`,
+  "Daybreak Blue, max" → `max`, `Minimal` → `minimal`, `Non-reasoning` →
+  `off`, "Persistent" → none).
+- (b) GDPval store keeps `slug@level` from the GDPval page, filled from the
+  models page (red: a lookup at a level returns that variant's Elo, not the
+  family's highest).
+- (c) Capability profiles keep `slug@level` from the models page; plain key
+  unchanged; the drift alarm counts plain slugs (red: `claude-sonnet-5-5@low`
+  carries coding 606 and the plain key still 1955; the alarm count does not
+  jump on the first scrape with level keys).
+- (d) Level-aware lookup with clamping and the nearest-lower fallback, per
+  store (red: `minimal` resolves to the nearest lower measured level; a
+  family with variant entries never falls back to its plain key).
+- (e) `resolveGroup` / `applyGroupFilters`, the score sort and the
+  `score_by` sort take the level — only together with or after the
+  relative-floors plan (red: a floor only the max variant passes no longer
+  admits the model at `low`; a coding sort at `low` reorders by the `low`
+  values).
+- (f) Decision log + pool replay carry the effective level (red: a replay
   without the level no longer matches).
-- (e) `SCRAPE_VERSION` 6 — the store grows `@level` keys; one re-read.
-- (f) Floor values config change (own commit, owner decision per 3).
-- (g) CHANGELOG; gates (tsc, lint, suite, coverage unchanged, build).
+- (g) `SCRAPE_VERSION` 6 — both stores grow `@level` keys; one re-read (the
+  first scrape under a new version uses the immediate-purge retention policy
+  when the id map is not degraded).
+- (h) Docs (how-routing-works, config-reference, routing-flow), CHANGELOG;
+  `/router` shows per-level values (decision 3). Gates (tsc, lint, suite,
+  coverage unchanged, build).
 
-**Verified against:** `003c90d` (main); the AA pages of 2026-12-21; pi-ai
-1.10.0 dist (`clampThinkingLevel`, `getSupportedThinkingLevels`,
-`ThinkingLevelMap`); models-store.json (510 models, 319 reasoning, 244 with
-thinkingLevelMap); `router-config.json` floors; `src/virtual-model.ts`
-(level pass-through); `src/routing.ts` (`resolveGroup` has no level
-parameter today). Not checked: a structured effort field on another AA
-endpoint; per-effort cost anywhere; AA's methodology page itself.
+**Verified against:** `351af71` (main, after PR #257); the AA GDPval page of
+2026-12-21 (10:03, 323 rows, and 20:57, 333 rows); the AA models leaderboard
+of 2026-12-21 evening, read with `src/aa-models-page.ts` and the column rules
+of `src/capability-columns.ts` (research note §8); pi-ai 1.10.0 dist
+(`clampThinkingLevel`, `getSupportedThinkingLevels`, `ThinkingLevelMap`);
+models-store.json (510 models, 319 reasoning, 244 with thinkingLevelMap);
+`router-config.json` floors, `min_score` and `score_by` per group;
+`src/virtual-model.ts` (level pass-through); `src/routing.ts`
+(`resolveGroup` and `applyGroupFilters` have no level parameter today;
+`resolveGroup` intersects with the persisted `g.models`; `min_score` gate in
+`scoreColumnGateFailure`); `src/metrics.ts` `lookupCapability` (plain slug
+only); `src/capability-drift.ts` (counts every profile key); ADR-0010,
+ADR-0012, ADR-0023, ADR-0034. Not checked: a structured effort field on
+another AA endpoint; per-effort cost anywhere; AA's methodology page itself;
+whether the models page keeps its `suffix` vocabulary across days (one
+snapshot).
