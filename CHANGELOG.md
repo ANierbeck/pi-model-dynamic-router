@@ -4,7 +4,7 @@
 
 ### Added
 
-- **GDPval estimate for models AA has not benchmarked (ADR-0041, proposed).**
+- **GDPval estimate for models AA has not benchmarked (ADR-0041).**
   A model with no GDPval-AA row but a Briefcase value (Mistral 5 Flash and
   Nano) is scored through a Theil-Sen line fitted on the 77 models that have
   both (Spearman 0.97, typical error about 55 Elo), so it can enter the

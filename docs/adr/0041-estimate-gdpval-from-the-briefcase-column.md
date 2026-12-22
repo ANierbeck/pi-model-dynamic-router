@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed (2026-12-22). Plan:
+Accepted (2026-12-22, owner: "ja mergen"). Plan:
 [`docs/plans/2026-12-21-score-sources-for-new-models.md`](../plans/2026-12-21-score-sources-for-new-models.md),
 decision 2 (option B). Measurement:
 [`docs/research/2026-12-22-briefcase-gdpval-fit.md`](../research/2026-12-22-briefcase-gdpval-fit.md).

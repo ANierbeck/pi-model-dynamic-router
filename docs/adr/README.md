@@ -68,4 +68,4 @@ Each ADR is a numbered file: `NNNN-title-in-kebab-case.md`, containing:
 - [0038 — The effort level is a scoring dimension of one model identity, and the persisted group list stays level-independent (accepted)](0038-effort-level-as-scoring-dimension.md)
 - [0039 — Effort-level values live in their own stores, not next to the plain keys (accepted)](0039-effort-levels-in-separate-stores.md)
 - [0040 — Group floors and caps can be relative to the scored pool (accepted)](0040-group-floors-relative-to-the-pool.md)
-- [0041 — A model without a GDPval row gets an estimate from its Briefcase column (proposed)](0041-estimate-gdpval-from-the-briefcase-column.md)
+- [0041 — A model without a GDPval row gets an estimate from its Briefcase column (accepted)](0041-estimate-gdpval-from-the-briefcase-column.md)
