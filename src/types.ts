@@ -917,6 +917,12 @@ export interface GroupPool {
 export interface GroupResolution {
   selected: string;
   candidates: string[];
+  /** The group whose candidates actually served (set by resolveGroup). */
+  group?: string;
+  /** The originally requested group name; Router.resolve stamps it on every
+   * non-null return, so a cascade keeps the fallback's serving group while
+   * still recording what was asked for. */
+  requestedGroup?: string;
   /** Ranked pool with metrics; attached by resolveGroup. */
   pool?: GroupPool;
 }

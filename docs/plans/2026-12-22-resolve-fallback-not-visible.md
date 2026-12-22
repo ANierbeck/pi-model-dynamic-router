@@ -1,8 +1,8 @@
 # resolve_model_group labels fallback-group candidates as the requested group
 
-**Status:** in progress (2026-12-22) — owner selected the tool-output-only
-scope on 2026-12-22; red-first implementation is starting. Root cause proven
-in code and by a live probe.
+**Status:** done (2026-12-22) — tool-output-only scope implemented red-first;
+full gates green (4334 passing / 3 skipped). Root cause proven in code and by
+a live probe.
 Sibling plans: [empty planning group](2026-12-22-planning-group-empty.md)
 (the trigger that makes the cascade fire today),
 [versioned-ref slug resolution](2026-12-22-versioned-ref-slug-resolution.md).

@@ -303,29 +303,15 @@ export function variantVeto(ref: string, slug: string): boolean {
 // ── Stage 3+4: Matching against GDPval slugs ──────────────────────────────
 
 /**
- * Match a model ref to a GDPval slug.
- * Returns the slug, or null if excluded, or undefined if no match found.
- *
- * Pipeline:
- * 1. Check exclusion rules → null
- * 2. Exact normalized match → slug
- * 3. Token-set fuzzy match → slug
+ * Exact normalized match only (Stage 3 of matchSlug, extracted for reuse).
+ * Prefers an exact raw number-tuple hit over a normalized-only hit, so
+ * 'glm-5.2' [5,2] picks slug 'glm-5-2' over 'glm-52' [52] — dash-erasing
+ * makes different slugs normalize identically ('glm-5-2' ≡ 'glm-52').
+ * Returns the slug, or undefined when no exact match exists.
+ * Does NOT apply exclusion or the variant veto — callers decide.
  */
-export function matchSlug(ref: string, gdpvalSlugs: string[]): string | null | undefined {
+export function matchSlugExact(ref: string, gdpvalSlugs: string[]): string | undefined {
   const normalized = normalizeModelId(ref);
-
-  // Stage 3: Exact match (after normalization) — check FIRST, before exclusion.
-  // This ensures models like "gemma2:2b" (which IS in the GDPval DB) are matched
-  // even though they have a parameter count in the name.
-  // Normalize BOTH the ref and the slug the same way.
-  //
-  // Dash-erasing makes DIFFERENT slugs normalize identically: 'glm-5-2' ≡
-  // 'glm-52' (both 'glm52'). GDPval carries both as distinct models
-  // (reasoning vs non-reasoning, different scores), so among equal-normalized
-  // slugs prefer the one whose SPACED number tuple exactly matches the
-  // ref's — ref 'glm-5.2' [5,2] picks slug 'glm-5-2', ref 'glm-52' [52]
-  // picks slug 'glm-52' (2026-09-20: without this, iteration order decided
-  // and 'mistral/glm-52' scored as glm-5-2, the wrong model).
   const refNums = extractTokens(normalizeSpacedId(ref)).numbers;
   let exactNumHit: string | undefined;
   let exactHit: string | undefined;
@@ -341,8 +327,44 @@ export function matchSlug(ref: string, gdpvalSlugs: string[]): string | null | u
       exactHit ??= slug;
     }
   }
-  if (exactNumHit !== undefined) return exactNumHit;
-  if (exactHit !== undefined) return exactHit;
+  return exactNumHit ?? exactHit;
+}
+
+/**
+ * Strict exact match for capability-only keys: BOTH the normalized form AND
+ * the raw number tuple must match exactly, and the variant veto is applied.
+ * Used in resolveSlug to let an unambiguous capability-profile key win over
+ * a fuzzy score-key match (e.g. openrouter/z-ai/glm-5.4 → capability key
+ * 'glm-5-4' instead of fuzzy score key 'glm-5-3'). Returns the slug, or
+ * undefined when no strict exact match exists.
+ */
+export function matchSlugExactStrict(ref: string, slugs: string[]): string | undefined {
+  const normalized = normalizeModelId(ref);
+  const refNums = extractTokens(normalizeSpacedId(ref)).numbers;
+  for (const slug of slugs) {
+    if (normalized !== normalizeModelId(slug)) continue;
+    if (!isExactTuple(extractTokens(normalizeSpacedId(slug)).numbers, refNums)) continue;
+    if (variantVeto(ref, slug)) continue;
+    return slug;
+  }
+  return undefined;
+}
+
+/**
+ * Match a model ref to a GDPval slug.
+ * Returns the slug, or null if excluded, or undefined if no match found.
+ *
+ * Pipeline:
+ * 1. Exact normalized match → slug
+ * 2. Check exclusion rules → null
+ * 3. Token-set fuzzy match → slug
+ */
+export function matchSlug(ref: string, gdpvalSlugs: string[]): string | null | undefined {
+  // Stage 3: Exact match (after normalization) — check FIRST, before exclusion.
+  // This ensures models like "gemma2:2b" (which IS in the GDPval DB) are matched
+  // even though they have a parameter count in the name.
+  const exact = matchSlugExact(ref, gdpvalSlugs);
+  if (exact !== undefined) return exact;
 
   // Stage 2: Exclusion — only for models NOT in the GDPval DB
   if (shouldExclude(ref)) return null;

@@ -14,8 +14,14 @@
 //   Stage 1: LLM-assisted match (setLlmMatches, cached in
 //            cache.model_score_cache) — semantic fallback for vendor-
 //            prefixed / renamed ids the map doesn't cover yet.
-//   Stage 2: algorithmic fuzzy matcher (slug-matcher.ts matchSlug) — cheap,
-//            deterministic last resort.
+//   Stage 2a: exact normalized score-key match (matchSlugExact) — measured
+//             data keeps priority over any estimate.
+//   Stage 2b: strict exact capability-only match (matchSlugExactStrict) —
+//             normalized form AND raw number tuple, with variant veto; wins
+//             over a fuzzy score-key match.
+//   Stage 2c: algorithmic fuzzy matcher (slug-matcher.ts matchSlug) — cheap,
+//             deterministic last resort.
+//   Stage 3: capability-only fuzzy fallback for models AA has not benchmarked.
 //
 // Q2: "what SCORE does that slug have?" — the `gdpval` map (lookupGdp)
 //   cfg.gdpval_builtin   (highest — our own curated overrides, e.g.
@@ -51,7 +57,7 @@ import { norm, baseTokens, splitRef, textOf } from './utils.ts';
 import type { Api, Model } from '@earendil-works/pi-ai';
 import type { ModelRegistry } from '@earendil-works/pi-coding-agent';
 import { PROVIDER_MAP } from './providers.ts';
-import { matchSlug, variantVeto } from './slug-matcher.ts';
+import { matchSlug, matchSlugExact, matchSlugExactStrict, variantVeto } from './slug-matcher.ts';
 
 // ── Constants ────────────────────────────────────────────────────────────
 
@@ -266,7 +272,10 @@ export function setLlmMatches(matches: Record<string, string>): void {
  * Stage order (mirrors lookupGdp exactly):
  *   0. model-map.yaml explicit override (mapLookup)
  *   1. LLM-assisted match (in-memory + cached)
- *   2. algorithmic slug-matcher (fuzzy token-set)
+ *   2a. exact normalized score-key match (measured data keeps priority)
+ *   2b. strict exact capability-only match (normalized + raw tuple + veto)
+ *   2c. algorithmic slug-matcher (fuzzy token-set, then exclusion/null)
+ *   3. capability-only fuzzy fallback (models AA has not benchmarked)
  */
 // ── GDPval duplicate-spelling canonicalization (2026-09-20) ──────────
 
@@ -383,11 +392,27 @@ export function resolveSlug(ref: string): string | null | undefined {
   if (cached && typeof cached === 'string' && !variantVeto(ref, cached))
     return canon.get(cached) ?? cached;
 
-  // Stage 2: algorithmic slug-matcher (FALLBACK — only if LLM didn't match).
+  // Stage 2a-2c: algorithmic slug-matcher (FALLBACK — only if LLM didn't match).
   // Duplicate-spelling keys are collapsed to their canonical twin BEFORE
   // matching, so version-tuple comparison never sees a [53] digit-run that
   // would beat every real multi-part version.
   const slugKeys = [...new Set(Object.keys(scores).map((k) => canon.get(k) ?? k))];
+  const capOnly = capabilityOnlyKeys(scores);
+
+  // Stage 2a: exact score-key match — measured data must not be displaced
+  // by an estimate, so this keeps priority over everything below.
+  const exactScore = matchSlugExact(ref, slugKeys);
+  if (exactScore !== undefined) return canon.get(exactScore) ?? exactScore;
+
+  // Stage 2b: strict exact capability-only match — an unambiguous exact hit
+  // on a capability-profile key (normalized form AND raw number tuple, with
+  // variant veto) wins over a FUZZY score-key match. Without this,
+  // openrouter/z-ai/glm-5.4 fuzzily resolved to measured score key glm-5-3
+  // although capability_profiles carries the exact key glm-5-4.
+  const exactCap = matchSlugExactStrict(ref, capOnly);
+  if (exactCap !== undefined) return canon.get(exactCap) ?? exactCap;
+
+  // Stage 2c: fuzzy score-key match (rest of matchSlug: exclusion, fuzzy)
   const matched = matchSlug(ref, slugKeys);
   if (matched !== null && matched !== undefined) return canon.get(matched) ?? matched;
   // Stage 3: a model AA has not benchmarked on GDPval-AA has no key in the
@@ -396,7 +421,6 @@ export function resolveSlug(ref: string): string | null | undefined {
   // the column lookups can find it. The decision stays the matcher's: a
   // `null` (excluded by the matcher) is returned as is.
   if (matched === null) return matched;
-  const capOnly = capabilityOnlyKeys(scores);
   return capOnly.length > 0 ? matchSlug(ref, capOnly) : matched;
 }
 

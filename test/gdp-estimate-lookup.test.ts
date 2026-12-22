@@ -219,3 +219,42 @@ describe('review round: edges of the estimate', () => {
     expect(metrics.lookupGdp('acme/zeta-5-mini')).toBeNull();
   });
 });
+
+describe('resolveSlug: capability-only exact match beats fuzzy score-key match', () => {
+  it('an exact capability-profile key wins over a fuzzy measured score key', async () => {
+    const { metrics } = await world(
+      { 'glm-5-4': { briefcase: 1652.44 } },
+      { builtin: { 'glm-5-3': 1664.68 } }
+    );
+    // openrouter/z-ai/glm-5.4 normalizes to glm54. The score key glm-5-3
+    // (glm53) only fuzzy-matches (same letters, same major version), while
+    // the capability-only key glm-5-4 is an exact normalized + raw-tuple hit.
+    // The exact capability hit must win over the fuzzy score-key match.
+    expect(metrics.resolveSlug('openrouter/z-ai/glm-5.4')).toBe('glm-5-4');
+    expect(metrics.lookupGdpMeasured('openrouter/z-ai/glm-5.4')).toBeNull();
+    expect(metrics.isGdpEstimated('openrouter/z-ai/glm-5.4')).toBe(true);
+    expect(metrics.lookupGdp('openrouter/z-ai/glm-5.4')).toBeCloseTo(200 + 0.9 * 1652.44, 3);
+  });
+
+  it('a version-less ref still resolves to the measured score key', async () => {
+    const { metrics } = await world(
+      { 'glm-5-4': { briefcase: 1652.44 } },
+      { builtin: { 'glm-5-3': 1664.68 } }
+    );
+    // glm-5 has no exact normalized match against either glm-5-3 (glm53)
+    // or glm-5-4 (glm54), so the fuzzy score-key path decides as before.
+    expect(metrics.resolveSlug('openrouter/z-ai/glm-5')).toBe('glm-5-3');
+  });
+
+  it('an exact measured builtin stays measured, not estimated', async () => {
+    const { metrics } = await world(
+      { 'glm-5-4': { briefcase: 1652.44 } },
+      { builtin: { 'glm-5-3': 1664.68, 'glm-5-4': 1700 } }
+    );
+    // glm-5-4 is now a score key too — the exact score-key match (stage 2a)
+    // fires first and measured data is never displaced by an estimate.
+    expect(metrics.resolveSlug('openrouter/z-ai/glm-5.4')).toBe('glm-5-4');
+    expect(metrics.lookupGdpMeasured('openrouter/z-ai/glm-5.4')).toBe(1700);
+    expect(metrics.isGdpEstimated('openrouter/z-ai/glm-5.4')).toBe(false);
+  });
+});

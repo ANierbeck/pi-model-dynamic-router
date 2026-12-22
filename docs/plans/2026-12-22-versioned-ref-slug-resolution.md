@@ -1,8 +1,8 @@
 # An explicit minor-version ref resolves to the newest same-major slug (glm-5.4 → glm-5-3)
 
-**Status:** in progress (2026-12-22) — owner selected option A on
-2026-12-22; red-first implementation is starting. Root cause proven by direct
-probe. Sibling plans:
+**Status:** done (2026-12-22) — option A implemented red-first; full gates
+green (4334 passing / 3 skipped). Root cause proven by direct probe. Sibling
+plans:
 [empty planning group](2026-12-22-planning-group-empty.md),
 [resolve fallback not visible](2026-12-22-resolve-fallback-not-visible.md).
 
@@ -53,10 +53,10 @@ Two options — owner decides (open decision 1):
   for version-less refs. `glm-5.4` then stays unscored via the score keys
   unless the capability-only stage matches exactly.
 
-Consequence to decide together with the option: under (A) glm-5.4's score
-becomes an estimate that can rank ABOVE the measured glm-5-3 value — the
-"measured wins over estimated" rule (ADR-0041) must be preserved in
-ranking/tie-breaks. Boyscout (§7): the `resolveSlug` JSDoc in
+Consequence of the option: under (A) glm-5.4's score becomes an estimate that
+can rank ABOVE the measured glm-5-3 value. ADR-0041's "measured wins over
+estimated" rule stays per resolved model; cross-model ranking remains numeric
+(owner clarification 2026-12-22). Boyscout (§7): the `resolveSlug` JSDoc in
 `src/metrics.ts` documents fewer stages than the code has — fix in the same
 change. Any option lands red-first (§4) against the pinned tests listed above.
 
@@ -64,6 +64,7 @@ change. Any option lands red-first (§4) against the pinned tests listed above.
 
 1. **Decided 2026-12-22:** option A — exact normalized version-tuple match
    over the capability-only keys before the fuzzy stage, with `variantVeto`.
-2. **Decided 2026-12-22:** measured-always-wins stays absolute (ADR-0041) in
-   ranking and tie-breaks.
+2. **Decided 2026-12-22, clarified 2026-12-22:** measured-always-wins stays
+   absolute per resolved model (ADR-0041); cross-model ranking and tie-breaks
+   remain numeric.
 3. **Decided 2026-12-22:** version-less refs keep same-major-newest unchanged.
