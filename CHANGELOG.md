@@ -4,6 +4,22 @@
 
 ### Added
 
+- **Per-effort-level scores, stored and queryable (data layer only; routing
+  does not use them yet).** Artificial Analysis measures the same model at
+  several effort levels (Sonnet 5.5 coding: 606 at `low`, 1955 at `max`), but
+  the router kept only the highest variant. The scan now also stores the
+  GDPval Elo (`gdpval_levels`) and the three capability columns
+  (`capability_levels`) per level, keyed `slug@level`, in two records of their
+  own: the plain scores keep their meaning (the highest variant) and gain no
+  new key. The level-aware lookups (`lookupGdpAt`, `lookupCapabilityAt`) read
+  the effective level Pi will run (`clampThinkingLevel`), fall back to the
+  nearest lower measured level, and keep the plain value for families without
+  level entries; a `Non-reasoning` row answers only for `off`. `SCRAPE_VERSION`
+  is 6, so every cache re-reads AA once and fills the two records. New
+  `/router levels [filter]` shows what AA measured per level
+  ([ADR-0038](docs/adr/0038-effort-level-as-scoring-dimension.md),
+  [ADR-0039](docs/adr/0039-effort-levels-in-separate-stores.md)).
+
 - **A drift alarm for the capability columns, and a status line for it.**
   Whenever the Artificial Analysis scrape runs (the first scan of a cache, a
   version bump, `/router scan`) the router counts the profiles each column

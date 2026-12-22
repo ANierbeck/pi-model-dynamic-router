@@ -1,11 +1,19 @@
 # Group quality floors relative to the scored pool instead of absolute GDPval numbers
 
-**Status:** proposed — 2026-11-24. Depends on
-`2026-11-24-gdpval-effort-variant.md` (comparable scores first); the two
-may land in either order, but the shipped pct values should be calibrated
-against variant-aware scores.
+**Status:** proposed — 2026-11-24; direction chosen by the owner
+2026-12-21 ("floors that move with the benchmark instead of fixed numbers").
+Works together with
+[`2026-12-21-effort-aware-benchmark.md`](2026-12-21-effort-aware-benchmark.md)
+(which supersedes `2026-11-24-gdpval-effort-variant.md`): this plan must
+land before or together with that plan's level-aware gates, and the shipped
+pct values are calibrated on its level-aware scores.
 
-**Verified against:** `main` @ `d29f01c`; `src/routing.ts` `applyGroupFilters`
+**Verified against:** `main` @ `d29f01c`, re-checked 2026-12-21 @ `003c90d`
+(line numbers unchanged; the pct base is still `refs.map(L.gdp)`, L341;
+`resolveGroup` intersects with the persisted `g.models`, L1201; ADR-0010,
+ADR-0023, ADR-0034 read;
+shipped floors: standard 300, code_complex 1630–1700, design 1600, planning
+none); `src/routing.ts` `applyGroupFilters`
 (min_gdpval L332, min_gdpval_pct L337–345, max_gdpval L356);
 `src/types.ts:69–118` (GroupConfig fields); `router-config.json`
 (shipped floors: standard 300, code_complex 1630–1700, design 1600);
@@ -51,9 +59,26 @@ but is half-wired:
    high scorer inflates the floor for the models the user can actually
    choose. The pct gate and its base use the group's ranking column
    (`score_by`, default `gdpval`): a `score_by: 'coding'` group's floor is
-   a coding-score band, not a GDPval band.
+   a coding-score band, not a GDPval band. With the effort plan, the base
+   and the gate use the turn's level-aware scores (each candidate at its
+   effective level), so the band is "the best x % of what runs at this
+   level" — a low thinking level does not empty a group by itself.
+   `min_score`, the absolute floor on the `score_by` column (`planning`
+   ships 35 on `reasoning`), gets a pct form the same way (owner decision
+   2026-12-22). Once the effort plan makes that column level-aware, an
+   absolute `min_score` would bite at low levels, so the level-aware column
+   reaches the gate only together with this pct form — see
+   [`2026-12-21-effort-aware-benchmark.md`](2026-12-21-effort-aware-benchmark.md),
+   open decision 4.
 4. Guard small pools: if fewer than N scored refs remain (N = 3,
    constant), skip the pct gates and keep the absolute ones only.
+   Guard a non-positive base: AA Elo can be negative (27 of 323 rows on
+   2026-12-21), and `pct × max` of a negative max lies ABOVE the max, so
+   the gate would admit nobody. With a base ≤ 0 the pct gates are skipped
+   like a small pool.
+   The base is computed after the absolute cap (`max_gdpval`, ADR-0023: "hard
+   upper tier boundary"): a model the group may never route to must not set
+   its floor.
 5. Switch the shipped `router-config.json` group floors to pct form
    (derived, no model names, §9-safe), calibrated on variant-aware scores
    in the group's `score_by` column: e.g. `code_complex` = top band of the
@@ -66,6 +91,30 @@ but is half-wired:
    groups by their pct value). Users otherwise see wrong group labels and
    fallback ordering.
 7. `/router config` prints both forms and which one is active.
+8. **The persisted group list does not apply the pct gates.** Live
+   resolution intersects with it (`resolveGroup`, `src/routing.ts:1201`),
+   and the pct base depends on the live pool and the turn's level — a pct
+   gate applied at scan time would drop models a later turn's floor admits.
+   The persist path keeps the eligibility and absolute gates; the pct gates
+   run live only (and in the display path). Departure from ADR-0010's
+   "persist, live and display agree by construction" → new ADR (step 0).
+
+**ADRs this plan touches** (read 2026-12-21; ADRs are immutable, §12):
+
+- **ADR-0023** decided the cap as an absolute number and accepted the
+  retuning cost explicitly: "Cap values are landscape-tuned … new top-tier
+  models may require retuning the cap, unlike the window, which adapts
+  automatically. This trade-off was accepted for determinism." Relative
+  floors and `max_gdpval_pct` reverse that trade-off → new ADR (step 0).
+  The quality window stays as decided (only `method: best` groups, on the
+  already-gated pool).
+- **ADR-0010**: the gates stay in `applyGroupFilters` only (never a second
+  implementation in the persist path); the persist exception in solution 8
+  goes into the new ADR; the parity test gets pct cases.
+- **ADR-0034**: group keys are outside the generated key table
+  (`src/config-keys.ts` → `docs/config-reference.md`) and are documented by
+  hand in `docs/config-override.md` — `max_gdpval_pct` and the precedence
+  rules go there.
 
 ## Open decisions
 
@@ -80,17 +129,23 @@ but is half-wired:
    scores within the already-gated pool).
 4. **User configs that set absolute floors** (like today's
    `code_complex` in `router-config.user.json`): keep working unchanged;
-   document the precedence in `docs/config-reference.md`.
-5. **Timing:** 2.0.0 (ranking change for every install) or a later
-   minor? Owner decides; recommended with 2.0.0, after plan
-   `2026-11-24-gdpval-effort-variant.md`.
+   document the precedence in `docs/config-override.md` (ADR-0034: group
+   keys are hand-documented there; `docs/config-reference.md` is generated
+   from the key table).
+5. **Timing:** 2.0.0 has shipped (the package is at 2.0.2). Ranking
+   changes for every install, so a minor release with a CHANGELOG note;
+   owner decides the version (§1).
 
 ## Steps
 
+- [ ] (0) Proposed ADR: group floors and caps relative to the scored pool
+      (reverses ADR-0023's absolute-cap trade-off) and the persisted list
+      without pct gates (departure from ADR-0010). Owner accepts it before
+      code.
 - [ ] `max_gdpval_pct` gate + independent-gate refactor in
       `applyGroupFilters`, red-first tests (both forms set, small pool,
-      pct base after ALL eligibility gates, pct gate on the `score_by`
-      column).
+      non-positive base, pct base after ALL eligibility gates, pct gate on
+      the `score_by` column).
 - [ ] `detectGroup` / fallback-ordering helpers handle pct floors.
 - [ ] Measurement of the band distribution over the current cache →
       `docs/research/` note; owner picks the shipped pct values.

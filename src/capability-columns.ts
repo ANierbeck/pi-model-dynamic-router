@@ -21,6 +21,7 @@
 // the slug's effort variants.
 
 import type { EvaluationInfo, ModelsPageRecord } from './aa-models-page.ts';
+import { effortKey, parseEffortLevel } from './effort-level.ts';
 import type { Cache } from './types.ts';
 
 type CapabilityProfiles = NonNullable<Cache['capability_profiles']>;
@@ -80,26 +81,29 @@ function columnsOf(record: ModelsPageRecord, codingIds: string[]): ColumnValues 
   return values;
 }
 
-export function buildCapabilityProfiles(
+/** Folds `records` into per-key column maxima; `keyOf` returns null to skip a record. */
+function accumulate(
   records: ModelsPageRecord[],
-  catalog: Record<string, EvaluationInfo>
+  catalog: Record<string, EvaluationInfo>,
+  keyOf: (record: ModelsPageRecord) => string | null
 ): CapabilityProfiles {
   const codingIds = codingEvaluationIds(catalog);
   // A Map, never a plain object: the slug comes from a scraped page, and
   // `profiles['__proto__']` / `['constructor']` on `{}` resolve to inherited
   // objects that the column writes would then mutate process-wide.
-  const bySlug = new Map<string, ColumnValues>();
+  const byKey = new Map<string, ColumnValues>();
   for (const record of records) {
     if (record.deprecated) continue;
+    const key = keyOf(record);
     // `__proto__` cannot be an own key of a plain object; skip it entirely.
-    if (record.slug === '__proto__') continue;
+    if (key === null || key === '__proto__') continue;
     const values = columnsOf(record, codingIds);
     const entries = Object.entries(values) as [Column, number][];
     if (entries.length === 0) continue;
-    let profile = bySlug.get(record.slug);
+    let profile = byKey.get(key);
     if (profile === undefined) {
       profile = {};
-      bySlug.set(record.slug, profile);
+      byKey.set(key, profile);
     }
     for (const [column, value] of entries) {
       const current = profile[column];
@@ -107,6 +111,30 @@ export function buildCapabilityProfiles(
     }
   }
   const profiles: CapabilityProfiles = {};
-  for (const [slug, profile] of bySlug) profiles[slug] = profile;
+  for (const [key, profile] of byKey) profiles[key] = profile;
   return profiles;
+}
+
+/** Per slug: each column's highest value over the slug's effort variants. */
+export function buildCapabilityProfiles(
+  records: ModelsPageRecord[],
+  catalog: Record<string, EvaluationInfo>
+): CapabilityProfiles {
+  return accumulate(records, catalog, (record) => record.slug);
+}
+
+/**
+ * Per effort variant, keyed `slug@level` (ADR-0039): the same column rules as
+ * the plain profiles, without the maximum over levels. A record that names no
+ * level has no entry; two records of one level keep the higher value per
+ * column.
+ */
+export function buildCapabilityLevels(
+  records: ModelsPageRecord[],
+  catalog: Record<string, EvaluationInfo>
+): CapabilityProfiles {
+  return accumulate(records, catalog, (record) => {
+    const level = parseEffortLevel(record.suffix);
+    return level ? effortKey(record.slug, level) : null;
+  });
 }

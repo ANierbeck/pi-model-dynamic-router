@@ -580,6 +580,20 @@ export interface Cache {
    */
   gdpval_unjoined?: Record<string, UnjoinedGdpvalRow>;
   /**
+   * GDPval Elo per effort level, keyed `slug@level` (ADR-0039,
+   * docs/plans/2026-12-21-effort-aware-benchmark.md). The plain
+   * gdpval_scores keep the highest variant; only the level-aware lookup
+   * reads this record. Same retention as the other score stores.
+   */
+  gdpval_levels?: Record<string, number>;
+  /**
+   * The capability columns per effort level, keyed `slug@level` (ADR-0039);
+   * the profiles keep the per-column maximum over the levels. Only the
+   * level-aware lookup reads this record; the drift alarm counts the plain
+   * profiles. Same retention as the other score stores.
+   */
+  capability_levels?: NonNullable<Cache['capability_profiles']>;
+  /**
    * Per store, per row: when the last AA scrape contained it and how many
    * non-partial scrapes missed it since. Drives the retention of rows a
    * scrape does not contain (docs/plans/2026-12-21-score-store-retention.md).

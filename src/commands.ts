@@ -15,6 +15,7 @@
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
+import { formatEffortLevels } from './effort-levels-report.ts';
 import { costTracker } from './cost-tracker.ts';
 import { cacheWarmTotals } from './cache-warming.ts';
 import { formatOverviewTable, displayMetricsFor, type OverviewRow } from './overview-table.ts';
@@ -1135,6 +1136,23 @@ const ROUTER_SUBCOMMANDS: readonly RouterSubcommand[] = [
     ],
   },
   {
+    name: 'levels',
+    usage: 'levels [filter]',
+    summary: 'GDPval and capability scores per effort level (AA), by slug',
+    completions: [
+      {
+        value: 'levels',
+        label: 'levels',
+        description: 'Per effort level (low … max): GDPval and capability scores AA measured',
+      },
+      {
+        value: 'levels sonnet',
+        label: 'levels <filter>',
+        description: 'Only slugs containing <filter>, single-level slugs included',
+      },
+    ],
+  },
+  {
     name: 'blocklist',
     usage: 'blocklist [clear [ref]]',
     summary: 'Models blocked after permanent provider failures; clear all or one',
@@ -1668,6 +1686,11 @@ export function createCommands(rt: CommandDeps): void {
               formatErrorsReport(rt.cache, rt.sessionStart, limit, process.pid),
               'info'
             );
+            return;
+          }
+
+          if (arg === 'levels' || arg?.startsWith('levels ')) {
+            ctx.ui.notify(formatEffortLevels(rt.cache, arg.slice('levels'.length)), 'info');
             return;
           }
 

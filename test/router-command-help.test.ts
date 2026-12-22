@@ -86,6 +86,7 @@ const SUBCOMMANDS = [
   'errors',
   'blocklist',
   'cooldowns',
+  'levels',
   'fresh',
   'corrections',
   'laya',
@@ -103,6 +104,12 @@ describe('/router subcommand list', () => {
   it('an unknown second word of a known subcommand is reported too', async () => {
     const reply = await routerReply('blocklist purge');
     expect(reply).toContain('Unknown /router subcommand "blocklist purge"');
+  });
+
+  it('`levels` is a subcommand: it answers instead of reporting an unknown one', async () => {
+    const reply = await routerReply('levels');
+    expect(reply).not.toContain('Unknown /router subcommand');
+    expect(reply).toMatch(/no effort-level data/i);
   });
 
   it('a group name still shows the group', async () => {

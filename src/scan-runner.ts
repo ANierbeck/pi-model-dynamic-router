@@ -8,9 +8,12 @@
  */
 
 import { extractEvaluationCatalog, extractModelsPageRecords } from './aa-models-page.ts';
+import type { ModelsPageRecord } from './aa-models-page.ts';
 import { extractCapabilities } from './capabilities.ts';
 import { assessCapabilityColumns, carryOverStaleColumns } from './capability-drift.ts';
-import { buildCapabilityProfiles } from './capability-columns.ts';
+import { buildCapabilityLevels, buildCapabilityProfiles } from './capability-columns.ts';
+import { effortKey, levelOfDisplayName } from './effort-level.ts';
+import { gdpvalLevelsFromRecords } from './gdpval-levels.ts';
 import { probeAndCache } from './classifier-cloud-probe.ts';
 import { probeLocalClassifierCandidates } from './classifier-local-probe.ts';
 import { callOllama, isOllamaAvailable } from './ollama-utils.ts';
@@ -73,6 +76,9 @@ interface ScanRunnerDeps {
  * at once, but a junk key the fixed extractor no longer emits is only
  * dropped once it has aged out (applyScrape, src/score-store-diff.ts).
  *
+ *   6 — the per-effort-level stores `gdpval_levels` and `capability_levels`
+ *       (docs/adr/0039-effort-levels-in-separate-stores.md); caches stamped
+ *       earlier carry none, so one re-read fills them
  *   5 — the identity join (docs/plans/2026-12-21-gdpval-identity-join.md):
  *       Format B rows join through the page's pairs, AA's stable id (via
  *       the leaderboard page) and a derived slug; negative Elo kept; the
@@ -86,7 +92,7 @@ interface ScanRunnerDeps {
  *       veto, qwen3-8-27b builtin removal (Task-0 identity audit 2026-10-12)
  *   1 — original extraction (implicit for pre-version caches)
  */
-export const SCRAPE_VERSION = 5;
+export const SCRAPE_VERSION = 6;
 
 /**
  * Whether the AA scrape must (re-)run for this cache. force bypasses all
@@ -169,6 +175,19 @@ function readPagePairs(normalized: string): Map<string, string> {
   while ((m = slugRe.exec(normalized))) pairs.set(m[2], m[1]);
   return pairs;
 }
+
+/**
+ * Stores whose size follows the join or AA's suffix vocabulary, not the
+ * payload: they shrink when rows join better or AA renames a level. Their
+ * stored rows are kept and age out; a shrink is no sign of a truncated
+ * payload, so it neither warns nor holds back the scrape stamp (a store that
+ * shrank for good would otherwise force a full re-scrape every session).
+ */
+const FOLLOWS_THE_SOURCE_SHAPE: ReadonlySet<string> = new Set([
+  'gdpval_unjoined',
+  'gdpval_levels',
+  'capability_levels',
+]);
 
 type JoinTier = 'page' | 'idMap' | 'derived';
 
@@ -286,10 +305,19 @@ export function extractGdpvalRows(
   idSlug: Record<string, string> = {}
 ): {
   scores: Record<string, number>;
+  /** `slug@level` -> Elo of every row whose name states an effort level (ADR-0039). */
+  levels: Record<string, number>;
+  /**
+   * The same for rows joined by a DERIVED slug (a name, not an identifier):
+   * kept apart so a made-up slug never beats a real row or the models page.
+   */
+  derivedLevels: Record<string, number>;
   stats: GdpvalJoinStats;
   unjoined: Record<string, UnjoinedGdpvalRow>;
 } {
   const scores: Record<string, number> = {};
+  const levels: Record<string, number> = {};
+  const derivedLevels: Record<string, number> = {};
   const unjoined: Record<string, UnjoinedGdpvalRow> = {};
   const keepRaw = (row: FormatBRow, via: 'derived' | 'none', slug?: string): void => {
     unjoined[row.id] = {
@@ -373,6 +401,15 @@ export function extractGdpvalRows(
       continue;
     }
     const { slug, tier } = joined;
+    // The level entry follows the row, not the slug's owner: a lower variant
+    // that the plain store shadows is exactly what the level store keeps.
+    // Rows arrive highest Elo first, so the first row of a level owns it.
+    const level = levelOfDisplayName(row.displayName);
+    if (level) {
+      const key = effortKey(slug, level);
+      const target = tier === 'derived' ? derivedLevels : levels;
+      if (!Object.hasOwn(target, key)) target[key] = row.elo;
+    }
     if (tier === 'derived') {
       // A derived slug is a name, not an identifier: it only fills a gap.
       keepRaw(row, 'derived', slug);
@@ -432,13 +469,13 @@ export function extractGdpvalRows(
           }
         }
       }
-      if (Object.keys(scores).length > 0) return { scores, stats, unjoined };
+      if (Object.keys(scores).length > 0) return { scores, levels, derivedLevels, stats, unjoined };
     } catch {
       /* legacy structure absent or malformed: fall through to the next source */
     }
   }
 
-  return { scores, stats, unjoined };
+  return { scores, levels, derivedLevels, stats, unjoined };
 }
 
 /** Extract GDPval scores (see extractGdpvalRows for the join and its counts). */
@@ -771,7 +808,7 @@ export function createScanRunner(rt: ScanRunnerDeps): ScanRunner {
       const s = result.summary;
       // The raw store follows the JOIN, not the payload: it shrinks when the
       // join improves, which is no sign of a drifted payload.
-      if (s.partial && name !== 'gdpval_unjoined') {
+      if (s.partial && !FOLLOWS_THE_SOURCE_SHAPE.has(name)) {
         warnLog(
           `[scan] AA payload shrank for ${name}: ${s.stored} stored -> ${s.scraped} scraped; kept the stored rows`
         );
@@ -785,7 +822,7 @@ export function createScanRunner(rt: ScanRunnerDeps): ScanRunner {
     // join better, which is no sign of a truncated payload.
     return {
       anyPartial: results.some(
-        ({ name, result: r }) => name !== 'gdpval_unjoined' && r.summary.partial
+        ({ name, result: r }) => !FOLLOWS_THE_SOURCE_SHAPE.has(name) && r.summary.partial
       ),
     };
   }
@@ -861,7 +898,13 @@ export function createScanRunner(rt: ScanRunnerDeps): ScanRunner {
             degraded: idMapDegraded,
             html: modelsPageHtml,
           } = await fetchLeaderboardPage(rt.LEADERBOARD_MODELS_URL);
-          const { scores, stats: joinStats, unjoined } = extractGdpvalRows(html, idSlug);
+          const {
+            scores,
+            levels: pageLevels,
+            derivedLevels: pageDerivedLevels,
+            stats: joinStats,
+            unjoined,
+          } = extractGdpvalRows(html, idSlug);
           routerLog(`[scan] ${formatJoinStats(joinStats)}`);
 
           // ADR-0023 round 2: the per-benchmark capability columns for
@@ -872,22 +915,32 @@ export function createScanRunner(rt: ScanRunnerDeps): ScanRunner {
           // cache already had; the profiles never gate anything on their
           // own (missing column = gdpval fallback). No new fetch, no new TTL
           // — the existing gdpval_scraped flag covers this fetch.
-          // All three stores are applied as a DIFF against what is stored
+          // All score stores are applied as a DIFF against what is stored
           // (applyScoreScrape below, docs/plans/2026-12-21-score-store-
           // retention.md): rows the scrape lacks are kept until they age
           // out, and a shrunken payload drops nothing.
           const scraped: Partial<Record<ScoreStoreName, Record<string, unknown>>> = {};
           let capabilityScrapeFresh = false;
           let scrapedProfiles: NonNullable<Cache['capability_profiles']> = {};
+          let modelsRecords: ModelsPageRecord[] = [];
           try {
+            const catalog = modelsPageHtml === null ? {} : extractEvaluationCatalog(modelsPageHtml);
+            if (modelsPageHtml !== null) modelsRecords = extractModelsPageRecords(modelsPageHtml);
             const profiles =
-              modelsPageHtml === null
-                ? {}
-                : buildCapabilityProfiles(
-                    extractModelsPageRecords(modelsPageHtml),
-                    extractEvaluationCatalog(modelsPageHtml)
-                  );
+              modelsPageHtml === null ? {} : buildCapabilityProfiles(modelsRecords, catalog);
             scrapedProfiles = profiles;
+            // The same records per effort level (ADR-0039). Its own record:
+            // the drift alarm below and the stale-column carry-over judge the
+            // plain profiles only.
+            const capabilityLevels =
+              modelsPageHtml === null ? {} : buildCapabilityLevels(modelsRecords, catalog);
+            if (Object.keys(capabilityLevels).length) {
+              scraped.capability_levels = capabilityLevels;
+            } else if (Object.keys(profiles).length) {
+              routerLog(
+                '[scan] Models page built capability profiles but no capability level entries - the effort-level suffixes may have drifted'
+              );
+            }
             if (Object.keys(profiles).length) {
               scraped.capability_profiles = profiles;
               // Fresh only when the reasoning column arrived: profiles that
@@ -933,6 +986,18 @@ export function createScanRunner(rt: ScanRunnerDeps): ScanRunner {
 
           if (Object.keys(scores).length) scraped.gdpval_scores = scores;
           if (Object.keys(unjoined).length) scraped.gdpval_unjoined = unjoined;
+          // GDPval per effort level (ADR-0039): the GDPval page's own rows,
+          // gaps filled from the models page (same values where both carry a
+          // variant: 152 of 152 compared). A separate record — the plain
+          // store above keeps the highest variant and no @ key.
+          // Precedence: a real page row, then the models page (AA's own slug),
+          // then a slug derived from a display name (a weak identity).
+          const levels = {
+            ...pageDerivedLevels,
+            ...gdpvalLevelsFromRecords(modelsRecords),
+            ...pageLevels,
+          };
+          if (Object.keys(levels).length) scraped.gdpval_levels = levels;
           // The first scrape under a new SCRAPE_VERSION comes from a FIXED
           // extractor: rows it no longer emits go at once (junk keys, wrong
           // variants); a cache that was never stamped keeps the aging.
