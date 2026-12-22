@@ -169,3 +169,36 @@ variant.
   sources only, see the builtin note §4).
 - Whether per-model AA rows exist for every Pi level a model supports
   (spot-checked the Claude families only).
+
+## 10. Reader audit before step (b): `slug@level` in the plain store breaks readers
+
+Checked 2026-12-22 against `a9163af` (before any step (b) code). The plan's
+claim that "no existing reader is forced to change" does not hold for the
+GDPval store. `cache.gdpval_scores` / `getGdpval()` has 37 references in
+`src/`. Iterating readers would see `slug@level` keys as models:
+
+- `buildGdpvalIndex` (`src/metrics.ts:229`) builds the token-set fallback
+  over every key. ADR-0038 requires that this fallback never sees an
+  `@level` key.
+- `getSlugCanon` and `matchSlug` over `Object.keys(scores)`
+  (`src/metrics.ts:307`, `:387`) run the fuzzy slug resolution over the keys.
+- `populateLlmMatches` (`src/scan-runner.ts:599–625`) sends every key to the
+  classifier as a GDPval candidate.
+
+Options for the owner:
+
+1. **Separate level map** (recommended): the scrape writes the same cache
+   with a second record, `gdpval_levels: Record<"slug@level", number>`, and
+   the capability columns get their own per-level record. Only the level-aware
+   lookup reads these maps, so no existing reader changes. The plain store
+   keeps its meaning and its entries exactly as today. The "same scrape, same
+   retention" rule still holds because both records are written in one scrape.
+2. **Same map, guard every reader**: keep `slug@level` next to the plain key
+   as ADR-0038 words it and filter `@` in the six sites above (plus the
+   scan-sanity and self-heal counts ADR-0038 names). More surface, more
+   places for a future reader to forget the filter.
+
+Recommendation: option 1. It keeps ADR-0038's decision (the level is a
+dimension of one identity, the plain key keeps its meaning) and changes only
+the storage layout; the ADR text says "keys sit next to it", so the owner
+confirms the layout before step (b).

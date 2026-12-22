@@ -37,7 +37,7 @@ the routing itself runs at a selectable thinking level.
 
 1. **Store every effort variant** — one level parser, two sources. Both keep
    the plain `slug` key with today's meaning (highest variant; per column for
-   the profiles), so no existing reader is forced to change, and add
+   the profiles), so the plain-key readers keep their meaning, and add
    `slug@level` keys next to it.
    - **Level parser (shared).** Input: the variant text of a source — the
      parenthesis of a GDPval display name, or the models page's `suffix`.
@@ -178,8 +178,10 @@ departures get a new ADR):
 - (a) Shared level parser (red: "High, Default Fallback" → `high`,
   "Daybreak Blue, max" → `max`, `Minimal` → `minimal`, `Non-reasoning` →
   `off`, "Persistent" → none).
-- (b) GDPval store keeps `slug@level` from the GDPval page, filled from the
-  models page (red: a lookup at a level returns that variant's Elo, not the
+- (b) **Blocked 2026-12-22 on the storage layout** (research note §10: the
+  plain GDPval store has 37 readers that would see `@level` keys; owner to
+  choose a separate level map or per-reader guards). GDPval store keeps
+  `slug@level` from the GDPval page, filled from the models page (red: a lookup at a level returns that variant's Elo, not the
   family's highest).
 - (c) Capability profiles keep `slug@level` from the models page; plain key
   unchanged; the drift alarm counts plain slugs (red: `claude-sonnet-5-5@low`
