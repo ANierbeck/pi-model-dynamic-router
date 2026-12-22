@@ -14,8 +14,8 @@ scope (solution 1b).
 Supersedes [`2026-11-24-gdpval-effort-variant.md`](2026-11-24-gdpval-effort-variant.md)
 (its premise — the bare slug carries the Low variant — no longer holds since
 the identity join, PR #253). Sequences AFTER
-[`2026-12-21-builtin-scores-vs-current-aa.md`](2026-12-21-builtin-scores-vs-current-aa.md)
-(PR #255, decision 1 open). Measurements:
+the builtin-scores plan
+(PR #255, still open; decision 1 approved 2026-12-22). Measurements:
 [`docs/research/2026-12-21-effort-variant-coverage.md`](../research/2026-12-21-effort-variant-coverage.md)
 (§8 for the models page).
 
