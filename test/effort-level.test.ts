@@ -6,7 +6,7 @@
 // and anything else carries no level.
 
 import { describe, it, expect } from 'vitest';
-import { parseEffortLevel } from '../src/effort-level.ts';
+import { effortKey, levelOfDisplayName, parseEffortLevel } from '../src/effort-level.ts';
 
 describe('parseEffortLevel — level tokens', () => {
   it.each([
@@ -71,5 +71,30 @@ describe('parseEffortLevel — no level', () => {
     expect(parseEffortLevel(null)).toBeNull();
     expect(parseEffortLevel(undefined)).toBeNull();
     expect(parseEffortLevel('')).toBeNull();
+  });
+});
+
+describe('levelOfDisplayName', () => {
+  it.each([
+    ['Claude Sonnet 5.5 (low)', 'low'],
+    ['Claude Sonnet 5.5 (Max, Default Fallback)', 'max'],
+    ['GLM-5.2 (max)', 'max'],
+    ['GPT-5 (Non-reasoning)', 'off'],
+    ['Foo (Beta) (high)', 'high'],
+  ])('%s → %s', (name, level) => {
+    expect(levelOfDisplayName(name)).toBe(level);
+  });
+
+  it('is null without a level in the trailing parenthesis', () => {
+    expect(levelOfDisplayName('Claude Opus 4.5')).toBeNull();
+    expect(levelOfDisplayName('Gamma (Reasoning)')).toBeNull();
+    expect(levelOfDisplayName('Foo (high) Preview')).toBeNull();
+    expect(levelOfDisplayName('Foo (Preview)')).toBeNull();
+  });
+});
+
+describe('effortKey', () => {
+  it('joins slug and level with @', () => {
+    expect(effortKey('claude-sonnet-5-5', 'low')).toBe('claude-sonnet-5-5@low');
   });
 });

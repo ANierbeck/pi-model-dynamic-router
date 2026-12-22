@@ -38,7 +38,10 @@ the routing itself runs at a selectable thinking level.
 1. **Store every effort variant** — one level parser, two sources. Both keep
    the plain `slug` key with today's meaning (highest variant; per column for
    the profiles), so the plain-key readers keep their meaning, and add
-   `slug@level` keys next to it.
+   `slug@level` entries in their OWN records
+   ([ADR-0039](../adr/0039-effort-levels-in-separate-stores.md): the plain
+   stores have readers that iterate every key; `gdpval_levels` and, in step
+   (c), `capability_levels`).
    - **Level parser (shared).** Input: the variant text of a source — the
      parenthesis of a GDPval display name, or the models page's `suffix`.
      Split on commas; the level is the token among
@@ -48,13 +51,13 @@ the routing itself runs at a selectable thinking level.
      "Based on …", "Persistent", "64K Context" carry no level and stay on the
      plain slug. AA publishes one `Minimal` record today, so `minimal` is in
      the vocabulary.
-   - **1a. GDPval:** `gdpval_scores['slug@level']` from the GDPval page
+   - **1a. GDPval:** `gdpval_levels['slug@level']` from the GDPval page
      (37 families with ≥2 level rows — the broader per-level GDPval source).
      The models page's `gdpval-aa-normalized` carries identical values (152 of
      152 compared,
      [`2026-12-21-benchmark-source-selection.md`](../research/2026-12-21-benchmark-source-selection.md) §4), keyed by slug,
      and fills a `slug@level` the display-name join missed.
-   - **1b. Capability columns:** `capability_profiles['slug@level']` from the
+   - **1b. Capability columns:** `capability_levels['slug@level']` from the
      models page records (the only per-level source for `briefcase`, `coding`,
      `reasoning`). Same column rules as PR #257 (catalog rule for `coding`,
      `max` across the coding evaluations, 0 = not measured); only the
@@ -107,11 +110,10 @@ the routing itself runs at a selectable thinking level.
 5. **Cost stays per model.** The AA payloads carry no per-effort cost;
    effort remains a quality lever (research note §5).
 6. **The drift alarm counts plain slugs.** `assessCapabilityColumns` (PR #257)
-   compares a column's profile count with the last good scrape. With
-   `@level` keys in the same store, the first scrape after this change would
-   raise the count by the level entries and lower the "half" threshold's
-   meaning. The alarm counts plain-slug profiles only; the `@level` entries
-   follow their plain slug in the retention diff (same scrape, same rows).
+   compares a column's profile count with the last good scrape. The level
+   entries live in their own record (ADR-0039), so the alarm keeps counting
+   `capability_profiles` and its basis does not shift; the level records go
+   through the retention diff like the other score stores.
 
 **Known limits:**
 
@@ -175,18 +177,18 @@ departures get a new ADR):
   the effort level is a scoring dimension of one model identity (carve-out
   from ADR-0012 Decision 3) and the persisted group list is
   level-independent (departure from ADR-0010). Owner accepts it before code.
-- (a) Shared level parser (red: "High, Default Fallback" → `high`,
+- (a) **Done 2026-12-22.** Shared level parser (red: "High, Default Fallback" → `high`,
   "Daybreak Blue, max" → `max`, `Minimal` → `minimal`, `Non-reasoning` →
   `off`, "Persistent" → none).
-- (b) **Blocked 2026-12-22 on the storage layout** (research note §10: the
-  plain GDPval store has 37 readers that would see `@level` keys; owner to
-  choose a separate level map or per-reader guards). GDPval store keeps
-  `slug@level` from the GDPval page, filled from the models page (red: a lookup at a level returns that variant's Elo, not the
-  family's highest).
-- (c) Capability profiles keep `slug@level` from the models page; plain key
-  unchanged; the drift alarm counts plain slugs (red: `claude-sonnet-5-5@low`
-  carries coding 606 and the plain key still 1955; the alarm count does not
-  jump on the first scrape with level keys).
+- (b) **Done 2026-12-22** — [ADR-0039](../adr/0039-effort-levels-in-separate-stores.md)
+  (owner decision: separate record, after the reader audit in research note
+  §10). `gdpval_levels` (`slug@level`) from the GDPval page's rows, gaps
+  filled from the models page; a score store of the retention diff. Red: the
+  extractor returned no `levels` and `SCORE_STORES` lacked the store.
+- (c) `capability_levels` (`slug@level`) from the models page; plain
+  profiles unchanged; the drift alarm keeps counting the plain profiles (red:
+  `claude-sonnet-5-5@low` carries coding 606 and the plain key still 1955;
+  the alarm's count does not change when level entries exist).
 - (d) Level-aware lookup with clamping and the nearest-lower fallback, per
   store (red: `minimal` resolves to the nearest lower measured level; a
   family with variant entries never falls back to its plain key).
@@ -197,7 +199,7 @@ departures get a new ADR):
   values).
 - (f) Decision log + pool replay carry the effective level (red: a replay
   without the level no longer matches).
-- (g) `SCRAPE_VERSION` 6 — both stores grow `@level` keys; one re-read (the
+- (g) `SCRAPE_VERSION` 6 — the two level records are new; one re-read (the
   first scrape under a new version uses the immediate-purge retention policy
   when the id map is not degraded).
 - (h) Docs (how-routing-works, config-reference, routing-flow), CHANGELOG;

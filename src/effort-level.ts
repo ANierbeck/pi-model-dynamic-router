@@ -27,3 +27,18 @@ export function parseEffortLevel(variant: string | null | undefined): EffortLeve
   }
   return null;
 }
+
+/**
+ * The level a display name's TRAILING parenthesis names ("X (Max, Default
+ * Fallback)"), or null. Only the last group counts: "X (high) Preview" and
+ * "X (Beta)" name no level.
+ */
+export function levelOfDisplayName(displayName: string): EffortLevel | null {
+  const m = /\(([^()]*)\)\s*$/.exec(displayName);
+  return m ? parseEffortLevel(m[1]) : null;
+}
+
+/** The key of one level entry in the level stores (ADR-0039). */
+export function effortKey(slug: string, level: EffortLevel): string {
+  return `${slug}@${level}`;
+}

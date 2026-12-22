@@ -202,3 +202,6 @@ Recommendation: option 1. It keeps ADR-0038's decision (the level is a
 dimension of one identity, the plain key keeps its meaning) and changes only
 the storage layout; the ADR text says "keys sit next to it", so the owner
 confirms the layout before step (b).
+
+**Decided 2026-12-22:** option 1, a separate record per measure
+([ADR-0039](../adr/0039-effort-levels-in-separate-stores.md)).

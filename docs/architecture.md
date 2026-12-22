@@ -199,6 +199,8 @@ Modules without their own heading above. One row per file, so every `src/` modul
 | `src/aa-models-page.ts` | Pure parser for the Artificial Analysis models page: per-effort-variant model records with their evaluation scores, and the evaluation catalog |
 | `src/capability-columns.ts` | Pure builder for the briefcase, coding and reasoning columns from models-page records and the evaluation catalog (coding is a catalog rule; best effort variant per slug) |
 | `src/capability-drift.ts` | Pure per-column drift alarm: judges what a scrape gave each capability column, keeps the last good count and date, and formats the `/router status` line (`capability_column_fill`) |
+| `src/effort-level.ts` | Pure parser for the effort level a benchmark variant text names (GDPval display-name parenthesis, models-page suffix), plus the `slug@level` key of the level stores (ADR-0038, ADR-0039) |
+| `src/gdpval-levels.ts` | Pure reader of GDPval Elo per effort level from the models-page records; fills the keys the GDPval page's own rows missed |
 | `src/agent-capability.ts` | Curated non-agent model families (config-driven routing data); keeps them out of main-agent work |
 | `src/agent-dir.ts` | Pi's agent directory: follows `PI_CODING_AGENT_DIR`, defaults to `~/.pi/agent` |
 | `src/budget-pacing.ts` | Declared spend allowance per provider (user-layer key) and its pacing |
