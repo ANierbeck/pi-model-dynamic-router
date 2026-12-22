@@ -76,6 +76,9 @@ interface ScanRunnerDeps {
  * at once, but a junk key the fixed extractor no longer emits is only
  * dropped once it has aged out (applyScrape, src/score-store-diff.ts).
  *
+ *   6 — the per-effort-level stores `gdpval_levels` and `capability_levels`
+ *       (docs/adr/0039-effort-levels-in-separate-stores.md); caches stamped
+ *       earlier carry none, so one re-read fills them
  *   5 — the identity join (docs/plans/2026-12-21-gdpval-identity-join.md):
  *       Format B rows join through the page's pairs, AA's stable id (via
  *       the leaderboard page) and a derived slug; negative Elo kept; the
@@ -89,7 +92,7 @@ interface ScanRunnerDeps {
  *       veto, qwen3-8-27b builtin removal (Task-0 identity audit 2026-10-12)
  *   1 — original extraction (implicit for pre-version caches)
  */
-export const SCRAPE_VERSION = 5;
+export const SCRAPE_VERSION = 6;
 
 /**
  * Whether the AA scrape must (re-)run for this cache. force bypasses all

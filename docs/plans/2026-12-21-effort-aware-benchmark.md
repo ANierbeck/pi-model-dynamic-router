@@ -197,17 +197,20 @@ departures get a new ADR):
   rows; the level stores never hold back the scrape stamp. Level-aware lookup with clamping and the nearest-lower fallback, per
   store (red: `minimal` resolves to the nearest lower measured level; a
   family with variant entries never falls back to its plain key).
-- (e) `resolveGroup` / `applyGroupFilters`, the score sort and the
+- (e) **Not started — waits for the relative-floors plan (#254), ADR-0038
+  Consequences.** `resolveGroup` / `applyGroupFilters`, the score sort and the
   `score_by` sort take the level — only together with or after the
   relative-floors plan (red: a floor only the max variant passes no longer
   admits the model at `low`; a coding sort at `low` reorders by the `low`
   values).
-- (f) Decision log + pool replay carry the effective level (red: a replay
+- (f) **Not started — rides with (e): the level only exists in a decision
+  once the decision uses it.** Decision log + pool replay carry the effective level (red: a replay
   without the level no longer matches).
-- (g) `SCRAPE_VERSION` 6 — the two level records are new; one re-read (the
+- (g) **Done 2026-12-22.** `SCRAPE_VERSION` 6 — the two level records are new; one re-read (the
   first scrape under a new version uses the immediate-purge retention policy
   when the id map is not degraded).
-- (h) Docs (how-routing-works, config-reference, routing-flow), CHANGELOG;
+- (h) **Partly done 2026-12-22** (CHANGELOG, README, `/router levels`; the
+  routing docs follow with (e)). Docs (how-routing-works, config-reference, routing-flow), CHANGELOG;
   `/router` shows per-level values (decision 3). Gates (tsc, lint, suite,
   coverage unchanged, build).
 

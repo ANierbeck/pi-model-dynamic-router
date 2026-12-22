@@ -908,6 +908,7 @@ discovers automatically.
 | `/router scan` | Re-scan models and GDPval scores |
 | `/router cost` | Audit-depth cost report: per-model, per-window usage from the router's own token accounting |
 | `/router errors [n]` | Last n session errors (default 15, max 50) with status-line correlation |
+| `/router levels [filter]` | GDPval and capability scores per effort level (low … max) that AA measured, by slug; without a filter the slugs that carry two or more levels, with one also single-level slugs |
 | `/router cooldowns [clear]` | Active rate-limit cooldowns (ref, remaining, hits); `clear` also resets model-health streaks |
 | `/router blocklist` | Models blocked after a permanent provider failure (reason, since, re-probe time) |
 | `/router blocklist clear [ref]` | Unblock one model, or all (e.g. after fixing an API key) |
