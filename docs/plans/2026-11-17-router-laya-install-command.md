@@ -1,16 +1,21 @@
 # `/router laya` — install the Laya classifier from inside pi
 
-**Status:** done 2026-11-17 (red first, gates green). Evidence and the
-container run: `docs/research/2026-11-18-laya-command-verification.md`.
-Nothing here was published or released; `router@1.0.0` still is not.
+**Status:** done 2026-11-17 (red first, gates green); merged in PR #185
+(`110d13a`). Evidence and the container run:
+`docs/research/2026-11-18-laya-command-verification.md`. The later weights
+release `laya-router-v1.0.0` shipped in PR #220 (`74fff2f`, 2026-11-28).
 
 **Verified against:** `main` @ `110d13a` (merge of PR #185). `src/laya-model-install.ts`
 (`installModel`, `verifyInstall`, `listInstalls`, `loadManifest`), `src/laya-runtime-install.ts`
 (`installRuntime`, `verifyRuntime`), `src/commands.ts` (`setIntegration`,
 `commitConfigPatch`, the `/router` dispatch), `skills/router-laya-install/SKILL.md`
 (the confirmed-step procedure this command follows), `laya-models/manifest.json`
-(`router@1.0.0`, `published: false`). Not checked: a real download (the release
-is unpublished, so none is possible).
+(`router@1.0.0`, `published: false`). Not checked at that baseline: a real
+download (the release was unpublished then, so none was possible).
+
+Post-release recheck at `74fff2f` (2026-11-28): `laya-models/manifest.json`
+marks `router@1.0.0` as `published: true` under `laya-router-v1.0.0`. No
+download was run for this documentation recheck.
 
 ## Problem
 
@@ -44,9 +49,9 @@ pattern (one handler, `ctx.ui` dialogs, `commitConfigPatch` for the write):
 The router never starts the sidecar (skill step 8, unchanged).
 
 Pure logic lives in `src/laya-install-command.ts` with injected dependencies, so the
-wizard is tested with fakes (the real installer cannot publish in a test). The
-handler is tested through the real `/router` path with the shipped, unpublished
-manifest, which proves the refusal without network access.
+wizard is tested with fakes (the real installer cannot publish in a test),
+including the unpublished-offer refusal. The real-handler tests use the shipped
+manifest and decline before any download.
 
 ## Open decisions
 
@@ -55,9 +60,9 @@ manifest, which proves the refusal without network access.
   and `/router laya stop`; the router still starts nothing silently.
 - **Legacy `classifier_laya` block** (renamed to `integrations.laya` in 2.0): the
   skill offers to migrate it; this command does not touch it yet.
-- **Publishing `router@1.0.0`** stays a separate owner decision (AGENTS §1). Until
-  then the install step stops at the offer, and the rest of the wizard is only
-  reachable with a locally published manifest.
+- ~~**Publishing `router@1.0.0`**~~ — **shipped 2026-11-28** as GitHub release
+  `laya-router-v1.0.0` in PR #220 (`74fff2f`), with `published: true` in the
+  manifest. Future releases remain separate owner decisions (AGENTS §1).
 
 ## Steps
 
