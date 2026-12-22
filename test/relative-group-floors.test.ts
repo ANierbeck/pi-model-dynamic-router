@@ -228,7 +228,7 @@ describe('the persist path applies no pct gate (ADR-0040 Decision 5)', () => {
       undefined,
       undefined,
       undefined,
-      false
+      { pctGates: false }
     );
     expect(persisted).toEqual(REFS);
   });
@@ -285,5 +285,99 @@ describe('detectGroup and the fallback ordering read a pct floor as the floor it
     // unscored: no tier matches by GDPval; planning requires a floor, so it
     // is not the "lowest tier without a requirement"
     expect(router.detectGroup('acme/unscored-model')).toBeNull();
+  });
+});
+
+describe('review round: one base on every path, stand-down in the fallback tier, fallback order', () => {
+  it('detectGroup: a pct-floored group on a stood-down pool counts as having no floor', async () => {
+    const small = {
+      available_models: [
+        { provider: 'acme', id: 'top' },
+        { provider: 'acme', id: 'tiny' },
+      ],
+    } as any;
+    const { routing, cfg } = await freshCapabilityFilters(
+      {},
+      { planning: { method: 'best', min_gdpval_pct: 90, fallback_groups: [] } },
+      config()
+    );
+    const router = new routing.Router(cfg, small, new Map());
+    // two scored models: the gate stands down, so the group has no
+    // requirement and is the lowest tier without one
+    expect(router.detectGroup('acme/unscored-model')).toBe('planning');
+  });
+
+  it('computeFallbackGroups orders a pct-only group by the floor it resolves to', async () => {
+    const { dyn } = await freshCapabilityFilters({}, {}, config());
+    const groups: Record<string, any> = {
+      low: { method: 'best', min_gdpval: 800 },
+      pct: { method: 'best', min_gdpval_pct: 90 },
+      high: { method: 'best', min_gdpval: 1600 },
+    };
+    dyn.computeFallbackGroups(groups, (g: any) => (g.min_gdpval_pct ? 1200 : undefined));
+    // pct resolves to 1200: above low, below high. Unresolved it would count as
+    // "no constraint" (750) and sort below low.
+    expect(groups.low.fallback_groups).toEqual(['pct', 'high']);
+    expect(groups.high.fallback_groups).toEqual(['pct', 'low']);
+  });
+
+  it('computeFallbackGroups keeps the old order without a resolver', async () => {
+    const { dyn } = await freshCapabilityFilters({}, {}, config());
+    const groups: Record<string, any> = {
+      low: { method: 'best', min_gdpval: 800 },
+      pct: { method: 'best', min_gdpval_pct: 90 },
+    };
+    dyn.computeFallbackGroups(groups);
+    expect(groups.low.fallback_groups).toEqual(['pct']);
+  });
+
+  it('resolvedMinGdpval is the stricter of the absolute floor and the pct value', async () => {
+    const { routing } = await freshCapabilityFilters({}, {}, config());
+    const L = { gdp: (r: string) => SCORES[r.replace('acme/', '')] ?? null } as any;
+    expect(routing.resolvedMinGdpval({ method: 'best', min_gdpval_pct: 90 }, REFS, L)).toBe(1800);
+    expect(
+      routing.resolvedMinGdpval({ method: 'best', min_gdpval: 1900, min_gdpval_pct: 90 }, REFS, L)
+    ).toBe(1900);
+    expect(
+      routing.resolvedMinGdpval(
+        { method: 'best', min_gdpval: 100, min_gdpval_pct: 90 },
+        REFS.slice(0, 2),
+        L
+      )
+    ).toBe(100);
+  });
+
+  it('the base is the same with a models list as without it, live and display (I-3)', async () => {
+    // persisted list B,C,D: it lost A (2000, reasoning 20) to min_score 35.
+    // The base must still count A: 90 % of 2000 = 1800, nothing passes. Over
+    // the list alone the base would be 1500 and B and C would pass.
+    const scores: Record<string, number> = { a: 2000, b: 1500, c: 1400, d: 1300 };
+    const profiles = {
+      a: { reasoning: 20 },
+      b: { reasoning: 60 },
+      c: { reasoning: 50 },
+      d: { reasoning: 40 },
+    };
+    const g = {
+      method: 'best',
+      score_by: 'reasoning',
+      min_score: 35,
+      min_gdpval_pct: 90,
+      models: ['acme/b', 'acme/c', 'acme/d'],
+      fallback_groups: [],
+    };
+    const { routing, cfg } = await freshCapabilityFilters(
+      profiles,
+      { g },
+      config({ gdpval_builtin: scores })
+    );
+    const cache = {
+      available_models: Object.keys(scores).map((id) => ({ provider: 'acme', id })),
+      capability_profiles: profiles,
+    } as any;
+    const router = new routing.Router(cfg, cache, new Map());
+    const live = router.resolve('g');
+    expect(live?.candidates ?? []).toEqual([]);
+    expect(router.getTopModels('g', 5).models).toEqual([]);
   });
 });

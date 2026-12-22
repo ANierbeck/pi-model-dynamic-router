@@ -146,15 +146,10 @@ export function collapseSameSlugClusters(models: ModelWithMetadata[]): ModelWith
 }
 
 /**
- * Applies a group's gates to the scored candidate pool through the SAME rule
- * set as the live path (applyGroupFilters, ADR-0010), fed with the values
- * this path already computed per model.
+ * The filter lookups of the persist path: every per-model value comes from the
+ * metadata computed once for the generated snapshot.
  */
-export function filterModelsForGroup(
-  models: ModelWithMetadata[],
-  groupConfig: Group,
-  cfg: Config
-): ModelWithMetadata[] {
+export function lookupsFromMetadata(models: ModelWithMetadata[]): GroupFilterLookups {
   const byRef = new Map(models.map((m) => [m.ref, m]));
   const lookups: GroupFilterLookups = {
     gdp: (ref) => {
@@ -166,17 +161,25 @@ export function filterModelsForGroup(
     contextWindow: (ref) => byRef.get(ref)?.contextWindow ?? null,
     isFree: (ref) => byRef.get(ref)?.isFreeModel ?? false,
   };
+  return lookups;
+}
+
+/**
+ * Applies a group's gates to the scored candidate pool through the SAME rule
+ * set as the live path (applyGroupFilters, ADR-0010), fed with the values
+ * this path already computed per model.
+ */
+export function filterModelsForGroup(
+  models: ModelWithMetadata[],
+  groupConfig: Group,
+  cfg: Config
+): ModelWithMetadata[] {
+  const byRef = new Map(models.map((m) => [m.ref, m]));
+  const lookups = lookupsFromMetadata(models);
   const kept = new Set(
-    applyGroupFilters(
-      [...byRef.keys()],
-      groupConfig,
-      cfg,
-      false,
-      undefined,
-      lookups,
-      undefined,
-      false
-    )
+    applyGroupFilters([...byRef.keys()], groupConfig, cfg, false, undefined, lookups, undefined, {
+      pctGates: false,
+    })
   );
   return models.filter((m) => kept.has(m.ref));
 }
@@ -306,16 +309,9 @@ export function collectGroupModels(
     if (lookupGdp(origModel) === null) continue;
     // The persisted list applies no pct gate (ADR-0040 Decision 5): a lone ref has no pool.
     if (
-      applyGroupFilters(
-        [origModel],
-        groupConfig,
-        cfg,
-        false,
-        undefined,
-        undefined,
-        undefined,
-        false
-      ).length === 0
+      applyGroupFilters([origModel], groupConfig, cfg, false, undefined, undefined, undefined, {
+        pctGates: false,
+      }).length === 0
     )
       continue;
 
@@ -356,10 +352,20 @@ export function collectGroupModels(
  * (including explicit empty arrays) are authoritative and left untouched
  * (Sourcery PR #67 round — see the loop body for the tactical case).
  */
-export function computeFallbackGroups(dynamicGroups: Record<string, Group>): void {
+export function computeFallbackGroups(
+  dynamicGroups: Record<string, Group>,
+  /**
+   * The resolved GDPval floor of a group whose `min_gdpval_pct` is set (the
+   * persist path has the pool, this function does not — ADR-0040 Decision 6),
+   * or undefined to fall back to the absolute floor.
+   */
+  pctFloorOf?: (g: Group) => number | undefined
+): void {
   const qualityOf = (g: Group): number => {
     if (g.method === 'dynamic') return -1;
     if (g.max_cost === 0) return 0;
+    const resolved = g.min_gdpval_pct! > 0 ? pctFloorOf?.(g) : undefined;
+    if (resolved !== undefined) return resolved;
     if (g.min_gdpval !== undefined) return g.min_gdpval;
     return 750;
   };

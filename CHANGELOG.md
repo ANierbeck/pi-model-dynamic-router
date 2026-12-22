@@ -15,8 +15,12 @@
   config that set both now applies both. A pool of fewer than 3 scored models
   or a non-positive best value stands the pct gates down. They run in the
   live and `/router` paths only; the persisted list applies none (a documented
-  departure from ADR-0010's parity, pinned by test). `detectGroup` reads a
-  pct floor as the absolute floor it resolves to. `/router` shows each
+  departure from ADR-0010's parity, pinned by test). The base is taken over
+  the whole discovered pool on every path (live, `/router`), never over a
+  group's persisted `models` list, so both show the same threshold.
+  `detectGroup` and the generated fallback-group order read a pct floor as
+  the absolute floor it resolves to (a stood-down pct floor counts as none).
+  `/router` shows each
   group's floors and caps and their form. The shipped config still uses
   absolute floors; moving it to pct values waits for a measurement.
 

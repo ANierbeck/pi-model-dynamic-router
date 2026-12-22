@@ -209,6 +209,60 @@ function admitsZeroCostGroup(ref: string, isFree: boolean, cfg: Config): boolean
   return isFree && isTokenBased(cfg, prov);
 }
 
+/** Optional behaviour of {@link applyGroupFilters}. */
+export interface GroupFilterOptions {
+  /**
+   * Run the pct gates (default true). The persisted group list switches them
+   * off (ADR-0040 Decision 5).
+   */
+  pctGates?: boolean;
+  /**
+   * The wider candidate pool the pct base is taken over when `refs` is only a
+   * membership list (`g.models`). Default: `refs` itself.
+   */
+  poolRefs?: string[];
+}
+
+/**
+ * The refs a group's ELIGIBILITY gates leave — every gate except the quality
+ * floors and the relative caps. This is the base of the pct gates
+ * (ADR-0040 Decision 3): a floor never shapes it, so the result does not
+ * depend on the order of the quality gates.
+ */
+export function eligiblePool(
+  refs: string[],
+  g: Group,
+  cfg: Config,
+  dedup: boolean = false,
+  dedupFn?: (refs: string[]) => string[],
+  lookups: GroupFilterLookups = liveGroupFilterLookups(cfg)
+): string[] {
+  return applyGroupFilters(
+    refs,
+    { ...g, min_gdpval: 0, min_gdpval_pct: 0, max_gdpval_pct: 0, min_score: 0, min_score_pct: 0 },
+    cfg,
+    dedup,
+    dedupFn,
+    lookups,
+    undefined,
+    { pctGates: false }
+  );
+}
+
+/**
+ * The GDPval floor of a group as one absolute number: its `min_gdpval`, or
+ * the stricter of that and what `min_gdpval_pct` resolves to over `pool` (an
+ * {@link eligiblePool}). A pct floor that stands down (small pool,
+ * non-positive best) adds nothing.
+ */
+export function resolvedMinGdpval(g: Group, pool: string[], lookups: GroupFilterLookups): number {
+  const absolute = g.min_gdpval ?? 0;
+  const pct = g.min_gdpval_pct;
+  if (pct == null || pct <= 0) return absolute;
+  const base = pctGateBase(pool.map((ref) => lookups.gdp(ref)));
+  return base === null ? absolute : Math.max(absolute, (pct / 100) * base);
+}
+
 /** Fewer scored refs than this and the pct gates stand down (ADR-0040 Decision 4). */
 const PCT_GATE_MIN_POOL = 3;
 
@@ -240,21 +294,21 @@ function pctGateBase(values: Array<number | null>): number | null {
  * Filter order (matters for correctness, not just performance). The
  * ELIGIBILITY gates come first; the pool they leave is the base of the
  * relative (pct) gates (ADR-0040):
- *   1. exclude_providers  — drop whole providers (group-level override)
- *   2. exclude_models     — drop model refs: exact, or glob (`*` = any run, as in exclude.models)
- *   3. dedup (optional)   — same-slug clusters before the gates
- *   3b. agent-capability tier — curated non-agent families (see
+ *   - exclude_providers  — drop whole providers (group-level override)
+ *   - exclude_models     — drop model refs: exact, or glob (`*` = any run, as in exclude.models)
+ *   - dedup (optional)   — same-slug clusters before the gates
+ *   - agent-capability tier — curated non-agent families (see
  *       src/agent-capability.ts) drop out of EVERY group; the prompt
  *       classifier chain never passes through here and keeps them
- *   4c. require_score_column (opt-in) — drop models without a value in the
+ *   - require_score_column (opt-in) — drop models without a value in the
  *       group's own capability column
- *   5. max_cost           — total cost cap
- *   6. max_cost_per_m     — per-million input-price cap
- *   7. min_context_length — context window floor
- *   4b. max_gdpval        — absolute upper tier boundary
+ *   - max_cost           — total cost cap
+ *   - max_cost_per_m     — per-million input-price cap
+ *   - min_context_length — context window floor
+ *   - max_gdpval         — absolute upper tier boundary
  *  then the QUALITY gates, independent of each other:
- *   4.  min_gdpval, min_gdpval_pct, max_gdpval_pct (GDPval ≥ / ≤ threshold)
- *   4d. min_score, min_score_pct (opt-in) — floor on the score_by column
+ *   - min_gdpval, min_gdpval_pct, max_gdpval_pct (GDPval ≥ / ≤ threshold)
+ *   - min_score, min_score_pct (opt-in) — floor on the score_by column
  *
  * INPUT CONTRACT: `refs` are provider/id strings; `g` is the group config;
  * `cfg` is the live Config (for per-provider billing overrides). `dedup` is
@@ -279,8 +333,10 @@ function pctGateBase(values: Array<number | null>): number | null {
  *   - `max_cost_per_m`: local and free token-based models pass; everything
  *     else needs a concrete price under the cap, so a subscription model
  *     without a price drops out.
- *   - `min_gdpval` / `min_context_length` / the pct gates: a null value fails a positive
- *     threshold (strict null-fails semantics).
+ *   - `min_gdpval` / `min_context_length`: a null value fails a positive
+ *     threshold (strict null-fails semantics). The pct gates fail it too while
+ *     they run; when they stand down (pool < 3 scored refs, best <= 0) they
+ *     admit everything.
  */
 export function applyGroupFilters(
   refs: string[],
@@ -290,8 +346,9 @@ export function applyGroupFilters(
   dedupFn?: (refs: string[]) => string[],
   lookups: GroupFilterLookups = liveGroupFilterLookups(cfg),
   onDrop?: (ref: string, gate: string) => void,
-  pctGates: boolean = true
+  opts: GroupFilterOptions = {}
 ): string[] {
+  const pctGates = opts.pctGates !== false;
   let c = refs;
   const L = lookups;
   // Every gate filters through this, so the drop recorder sees exactly what
@@ -413,7 +470,12 @@ export function applyGroupFilters(
 
   // The quality gates. Each is independent (ADR-0040 Decision 1): a model
   // must pass every one that is configured.
-  const pool = c;
+  // The base of the pct gates: this pool, or — when the caller narrows `refs`
+  // to a membership list (a group's `models`) — the same eligibility gates run
+  // over the wider `opts.poolRefs`, so live, display and the snapshot agree on
+  // the threshold (ADR-0040 Decision 3).
+  const pool =
+    pctGates && opts.poolRefs ? eligiblePool(opts.poolRefs, g, cfg, dedup, dedupFn, lookups) : c;
   // Percentage gates read the pool's best value in their column. Stand down
   // (admit everything) on a small pool or a non-positive best value; the
   // persist path never runs them (ADR-0040 Decisions 4 and 5).
@@ -424,7 +486,7 @@ export function applyGroupFilters(
     keep: (v: number, threshold: number) => boolean
   ): void => {
     if (!pctGates || pct == null || pct <= 0) return;
-    const base = pctGateBase(pool.map(read));
+    const base = pctGateBase(pool.map((ref) => read(ref)));
     if (base === null) return;
     const threshold = (pct / 100) * base;
     c = gate(name, (ref) => {
@@ -1280,7 +1342,10 @@ export class Router {
       true,
       (r) => this.dedupByModelIdentity(r),
       undefined,
-      onDrop
+      onDrop,
+      // The pct base is the whole discovered pool, not the `models` list:
+      // display (getTopModels) ignores that list, and the two must agree.
+      { poolRefs: this.allDiscoveredRefs() }
     );
 
     // Filter by budget availability (subscription providers)
@@ -1435,13 +1500,16 @@ export class Router {
   detectGroup(ref: string): string | null {
     // With dynamic model discovery, detect group based on GDPval thresholds
     const gdpval = lookupGdp(ref);
+    // One discovery pass per call, shared by every pct-floored group.
+    let discoveredRefs: string[] | null = null;
+    const discovered = (): string[] => (discoveredRefs ??= this.allDiscoveredRefs());
 
     // Check groups by GDPval threshold (highest first). A pct floor counts as
     // the absolute floor it resolves to on the group's own pool (ADR-0040
     // Decision 6); with no usable pool it contributes none.
     const groupsByThreshold = Object.entries(this.cfg.model_groups)
       .filter(([_, g]) => g.method !== 'dynamic')
-      .map(([name, g]) => ({ name, g, floor: this.effectiveMinGdpval(g) }))
+      .map(([name, g]) => ({ name, g, floor: this.effectiveMinGdpval(g, discovered) }))
       .sort((a, b) => b.floor - a.floor);
 
     if (gdpval !== null) {
@@ -1460,7 +1528,7 @@ export class Router {
     // Fallback: return lowest tier that has no min_gdpval requirement
     for (const name of ['simple', 'standard', 'code_complex', 'planning', 'design']) {
       const g = this.cfg.model_groups[name];
-      if (g && (g.min_gdpval === undefined || g.min_gdpval === 0) && !(g.min_gdpval_pct! > 0)) {
+      if (g && this.effectiveMinGdpval(g, discovered) <= 0) {
         return name;
       }
     }
@@ -1475,21 +1543,18 @@ export class Router {
    * ADR-0040 Decision 3). A pct floor that stands down (small pool,
    * non-positive best) adds nothing.
    */
-  private effectiveMinGdpval(g: Group): number {
-    const absolute = g.min_gdpval ?? 0;
-    const pct = g.min_gdpval_pct;
-    if (pct == null || pct <= 0) return absolute;
-    let refs = this.allDiscoveredRefs();
-    if (g.models?.length) refs = refs.filter((ref) => g.models!.includes(ref));
-    const pool = applyGroupFilters(
-      refs,
-      { ...g, min_gdpval: 0, min_gdpval_pct: 0, max_gdpval_pct: 0, min_score: 0, min_score_pct: 0 },
+  private effectiveMinGdpval(g: Group, discovered: () => string[]): number {
+    if (!(g.min_gdpval_pct! > 0)) return g.min_gdpval ?? 0;
+    const lookups = liveGroupFilterLookups(this.cfg);
+    const pool = eligiblePool(
+      discovered(),
+      g,
       this.cfg,
       true,
-      (r) => this.dedupByModelIdentity(r)
+      (r) => this.dedupByModelIdentity(r),
+      lookups
     );
-    const base = pctGateBase(pool.map((ref) => lookupGdp(ref)));
-    return base === null ? absolute : Math.max(absolute, (pct / 100) * base);
+    return resolvedMinGdpval(g, pool, lookups);
   }
 
   // ── Rate Limit ─────────────────────────────────────────────────────────────
@@ -1567,7 +1632,7 @@ export class Router {
     // dropped ALL unknown-cost models, so `/router` showed models the live path
     // would keep (subscription/local = sunk cost). Now billing-aware, matching
     // the live resolver. Dedup runs here (display path dedups, like live).
-    c = applyGroupFilters(c, g, this.cfg, true, (r) => this.dedupByModelIdentity(r));
+    c = applyGroupFilters(c, g, this.cfg, true, (r) => this.dedupByModelIdentity(r)); // refs = the whole pool, so the pct base is the same as resolveGroup's
 
     if (g.method === 'best') {
       // Display mirrors the LIVE 'best' ranking, column included (ADR-0023
