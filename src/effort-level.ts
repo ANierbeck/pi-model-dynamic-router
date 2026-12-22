@@ -42,3 +42,52 @@ export function levelOfDisplayName(displayName: string): EffortLevel | null {
 export function effortKey(slug: string, level: EffortLevel): string {
   return `${slug}@${level}`;
 }
+
+/** Every level, lowest first. Matches pi-ai's ModelThinkingLevel. */
+export const EFFORT_LEVELS: readonly EffortLevel[] = [
+  'off',
+  'minimal',
+  'low',
+  'medium',
+  'high',
+  'xhigh',
+  'max',
+];
+
+/**
+ * The measured level a lookup at `wanted` uses: `wanted` itself, else the
+ * nearest LOWER measured level, else the nearest higher one. Lower first: the
+ * value must never overstate what the model delivers at the requested level.
+ */
+export function nearestMeasuredLevel(
+  measured: ReadonlySet<EffortLevel>,
+  wanted: EffortLevel
+): EffortLevel | null {
+  const at = EFFORT_LEVELS.indexOf(wanted);
+  for (let i = at; i >= 0; i--) if (measured.has(EFFORT_LEVELS[i])) return EFFORT_LEVELS[i];
+  for (let i = at + 1; i < EFFORT_LEVELS.length; i++)
+    if (measured.has(EFFORT_LEVELS[i])) return EFFORT_LEVELS[i];
+  return null;
+}
+
+/**
+ * The value of `slug` at `wanted` from a level store (`slug@level` keys), or
+ * null when the slug has no entry carrying a value. `value` reads the number
+ * out of an entry (undefined: the entry does not carry it).
+ */
+export function valueAtLevel<V>(
+  table: Readonly<Record<string, V>>,
+  slug: string,
+  wanted: EffortLevel,
+  value: (entry: V) => number | undefined
+): number | null {
+  const measured = new Map<EffortLevel, number>();
+  for (const level of EFFORT_LEVELS) {
+    const key = effortKey(slug, level);
+    if (!Object.hasOwn(table, key)) continue;
+    const v = value(table[key]);
+    if (typeof v === 'number' && Number.isFinite(v)) measured.set(level, v);
+  }
+  const use = nearestMeasuredLevel(new Set(measured.keys()), wanted);
+  return use === null ? null : (measured.get(use) ?? null);
+}

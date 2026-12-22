@@ -6,7 +6,14 @@
 // and anything else carries no level.
 
 import { describe, it, expect } from 'vitest';
-import { effortKey, levelOfDisplayName, parseEffortLevel } from '../src/effort-level.ts';
+import {
+  effortKey,
+  levelOfDisplayName,
+  nearestMeasuredLevel,
+  parseEffortLevel,
+  valueAtLevel,
+} from '../src/effort-level.ts';
+import type { EffortLevel } from '../src/effort-level.ts';
 
 describe('parseEffortLevel — level tokens', () => {
   it.each([
@@ -96,5 +103,58 @@ describe('levelOfDisplayName', () => {
 describe('effortKey', () => {
   it('joins slug and level with @', () => {
     expect(effortKey('claude-sonnet-5-5', 'low')).toBe('claude-sonnet-5-5@low');
+  });
+});
+
+const set = (...levels: EffortLevel[]): ReadonlySet<EffortLevel> => new Set(levels);
+
+describe('nearestMeasuredLevel', () => {
+  it('returns the wanted level when it is measured', () => {
+    expect(nearestMeasuredLevel(set('low', 'high', 'max'), 'high')).toBe('high');
+  });
+
+  it('prefers the nearest LOWER measured level', () => {
+    expect(nearestMeasuredLevel(set('low', 'max'), 'xhigh')).toBe('low');
+    expect(nearestMeasuredLevel(set('low', 'medium', 'max'), 'high')).toBe('medium');
+  });
+
+  it('falls to the nearest higher level only when nothing lower is measured', () => {
+    expect(nearestMeasuredLevel(set('low', 'high'), 'minimal')).toBe('low');
+    expect(nearestMeasuredLevel(set('max'), 'low')).toBe('max');
+    expect(nearestMeasuredLevel(set('medium', 'max'), 'off')).toBe('medium');
+  });
+
+  it('is null when nothing is measured', () => {
+    expect(nearestMeasuredLevel(set(), 'high')).toBeNull();
+  });
+});
+
+describe('valueAtLevel', () => {
+  const table = { 'a@low': 100, 'a@max': 300, 'b@high': 5 } as Record<string, number>;
+  const id = (v: number): number => v;
+
+  it('reads the entry at the wanted level', () => {
+    expect(valueAtLevel(table, 'a', 'low', id)).toBe(100);
+  });
+
+  it('uses the nearest lower measured level when the wanted one is missing', () => {
+    expect(valueAtLevel(table, 'a', 'xhigh', id)).toBe(100);
+  });
+
+  it('is null for a slug without entries', () => {
+    expect(valueAtLevel(table, 'c', 'low', id)).toBeNull();
+  });
+
+  it('ignores entries that carry no value', () => {
+    const t = { 'a@low': { x: 1 }, 'a@max': { y: 2 } } as Record<
+      string,
+      { x?: number; y?: number }
+    >;
+    expect(valueAtLevel(t, 'a', 'max', (e) => e.x)).toBe(1); // only `low` carries x
+  });
+
+  it('does not read inherited keys', () => {
+    expect(valueAtLevel({}, 'constructor', 'low', id)).toBeNull();
+    expect(valueAtLevel({}, '__proto__', 'low', id)).toBeNull();
   });
 });

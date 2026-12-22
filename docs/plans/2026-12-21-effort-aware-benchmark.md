@@ -189,7 +189,8 @@ departures get a new ADR):
   profiles unchanged; the drift alarm keeps counting the plain profiles (red:
   `claude-sonnet-5-5@low` carries coding 606 and the plain key still 1955;
   the alarm's count does not change when level entries exist).
-- (d) Level-aware lookup with clamping and the nearest-lower fallback, per
+- (d) **Done 2026-12-22** (the lookups exist; nothing routes on them before
+  step e). Level-aware lookup with clamping and the nearest-lower fallback, per
   store (red: `minimal` resolves to the nearest lower measured level; a
   family with variant entries never falls back to its plain key).
 - (e) `resolveGroup` / `applyGroupFilters`, the score sort and the
