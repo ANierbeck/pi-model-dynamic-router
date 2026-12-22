@@ -1076,7 +1076,9 @@ export class Router {
    * OUTPUT CONTRACT: returns `{ selected, candidates }` for the first
    * group (primary or fallback) that yields a usable candidate list, or
    * `null` if every group in the cascade is empty. `selected` is
-   * `candidates[0]`. "Usable" (health-aware cascade, Sourcery PR #67
+   * `candidates[0]`. Every non-null result also carries `group` (the group
+   * whose candidates served) and `requestedGroup` (the name passed in), so
+   * consumers can see a cascade. "Usable" (health-aware cascade, Sourcery PR #67
    * round): if the primary group's best candidate is UNHEALTHY (model-health
    * failure streak), the fallback chain is searched for the first group
    * with a HEALTHY best candidate; the unhealthy primary is kept only when
@@ -1116,7 +1118,10 @@ export class Router {
     // the unhealthy primary only when nothing healthy exists anywhere
     // (fail-open). Health self-decays (HEALTH_DECAY_MS, 15 min) — no death
     // spiral, the tank returns to duty automatically.
-    if (result && !isUnhealthy(this.cache, result.selected)) return result;
+    if (result && !isUnhealthy(this.cache, result.selected)) {
+      result.requestedGroup = name;
+      return result;
+    }
 
     // Cascading fallback to fallback_groups (empty pool OR unhealthy best)
     for (const fbGroupName of g.fallback_groups ?? []) {
@@ -1124,11 +1129,18 @@ export class Router {
       if (!fbGroup) continue;
       const fbResult = this.resolveGroup(fbGroup, fbGroupName);
       if (!fbResult) continue;
+      // Stamp the requested name; the fallback's own serving group
+      // (fbResult.group) is preserved. Mutate the fresh result, never spread
+      // it — pool is a lazy getter and spreading would eagerly build the
+      // decision-time pool.
+      fbResult.requestedGroup = name;
       if (!result) return fbResult; // primary empty — old behavior, first non-empty wins
       if (!isUnhealthy(this.cache, fbResult.selected)) return fbResult; // primary unhealthy — first HEALTHY fallback wins
     }
 
-    return result; // unhealthy primary kept when no healthy alternative exists (fail-open)
+    // Unhealthy primary kept when no healthy alternative exists (fail-open)
+    if (result) result.requestedGroup = name;
+    return result;
   }
 
   /**
@@ -1413,7 +1425,7 @@ export class Router {
     // resolutions (registration, /router, tools) don't pay for the
     // paced-provider scan plus a score per candidate (merge review
     // 2026-11-01, Minor). The getter memoizes, so repeated reads are free.
-    const res: GroupResolution = { selected: c[0], candidates: c };
+    const res: GroupResolution = { selected: c[0], candidates: c, group: name };
     let poolMemo: GroupPool | undefined;
     Object.defineProperty(res, 'pool', {
       enumerable: true,
