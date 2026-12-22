@@ -58,14 +58,19 @@ export const EFFORT_LEVELS: readonly EffortLevel[] = [
  * The measured level a lookup at `wanted` uses: `wanted` itself, else the
  * nearest LOWER measured level, else the nearest higher one. Lower first: the
  * value must never overstate what the model delivers at the requested level.
+ * `off` is a different mode (a Non-reasoning row), not the bottom grade: it
+ * answers for `off` alone, and a lookup at `off` falls to the other levels
+ * only when nothing else is there, never the other way round.
  */
 export function nearestMeasuredLevel(
   measured: ReadonlySet<EffortLevel>,
   wanted: EffortLevel
 ): EffortLevel | null {
+  if (wanted === 'off' && measured.has('off')) return 'off';
   const at = EFFORT_LEVELS.indexOf(wanted);
-  for (let i = at; i >= 0; i--) if (measured.has(EFFORT_LEVELS[i])) return EFFORT_LEVELS[i];
-  for (let i = at + 1; i < EFFORT_LEVELS.length; i++)
+  // index 0 is `off`: a lookup with reasoning on never reads the off row
+  for (let i = at; i >= 1; i--) if (measured.has(EFFORT_LEVELS[i])) return EFFORT_LEVELS[i];
+  for (let i = Math.max(at + 1, 1); i < EFFORT_LEVELS.length; i++)
     if (measured.has(EFFORT_LEVELS[i])) return EFFORT_LEVELS[i];
   return null;
 }

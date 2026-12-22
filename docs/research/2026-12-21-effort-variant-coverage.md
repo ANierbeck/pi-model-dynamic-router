@@ -194,7 +194,7 @@ Options for the owner:
    keeps its meaning and its entries exactly as today. The "same scrape, same
    retention" rule still holds because both records are written in one scrape.
 2. **Same map, guard every reader**: keep `slug@level` next to the plain key
-   as ADR-0038 words it and filter `@` in the six sites above (plus the
+   as ADR-0038 words it and filter `@` in the sites above (plus the
    scan-sanity and self-heal counts ADR-0038 names). More surface, more
    places for a future reader to forget the filter.
 

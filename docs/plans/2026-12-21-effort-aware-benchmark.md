@@ -190,7 +190,11 @@ departures get a new ADR):
   `claude-sonnet-5-5@low` carries coding 606 and the plain key still 1955;
   the alarm's count does not change when level entries exist).
 - (d) **Done 2026-12-22** (the lookups exist; nothing routes on them before
-  step e). Level-aware lookup with clamping and the nearest-lower fallback, per
+  step e). Review round: `off` is a separate mode — a
+  Non-reasoning row (`slug@off`) answers only a lookup at `off`, so a family's
+  Reasoning value (the plain key, decision 2) is reached at every level with
+  reasoning on; derived-slug level rows rank below the models page and real
+  rows; the level stores never hold back the scrape stamp. Level-aware lookup with clamping and the nearest-lower fallback, per
   store (red: `minimal` resolves to the nearest lower measured level; a
   family with variant entries never falls back to its plain key).
 - (e) `resolveGroup` / `applyGroupFilters`, the score sort and the

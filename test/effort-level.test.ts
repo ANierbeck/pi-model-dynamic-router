@@ -127,6 +127,13 @@ describe('nearestMeasuredLevel', () => {
   it('is null when nothing is measured', () => {
     expect(nearestMeasuredLevel(set(), 'high')).toBeNull();
   });
+
+  it('`off` is a different mode, not a lower grade: it never answers for a level with reasoning on', () => {
+    expect(nearestMeasuredLevel(set('off'), 'high')).toBeNull();
+    expect(nearestMeasuredLevel(set('off', 'medium'), 'low')).toBe('medium');
+    expect(nearestMeasuredLevel(set('off', 'low'), 'off')).toBe('off');
+    expect(nearestMeasuredLevel(set('low'), 'off')).toBe('low');
+  });
 });
 
 describe('valueAtLevel', () => {

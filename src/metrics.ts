@@ -409,7 +409,11 @@ export function lookupGdp(id: string): number | null {
   const slug = resolveSlug(id);
   if (slug === null) return null; // explicitly excluded
   if (slug === undefined) return null; // no match at any stage
+  return plainGdpOf(slug);
+}
 
+/** The plain GDPval value of an already resolved slug: direct key, else token-set synonym. */
+function plainGdpOf(slug: string): number | null {
   if (lastIndexVersion !== gdpvalVersion) buildGdpvalIndex();
 
   // Direct slug → score (fast path)
@@ -632,6 +636,10 @@ let capabilityLevels: NonNullable<Cache['capability_levels']> = {};
 export function lookupCapability(ref: string, column: CapabilityColumn): number | null {
   const slug = resolveSlug(ref);
   if (!slug) return null;
+  return plainCapabilityOf(slug, column);
+}
+
+function plainCapabilityOf(slug: string, column: CapabilityColumn): number | null {
   const profile = capabilityProfiles[slug];
   if (!profile) return null;
   const v = profile[column];
@@ -1368,13 +1376,20 @@ export function getCacheUsageAll(
  * the level store, the nearest lower measured level when AA has no row for it,
  * and the plain `lookupGdp` value for a family without level entries, for an
  * unknown level (`null`), and for a slug the user pinned in `gdpval_builtin`
- * (a manual override is authoritative).
+ * (a manual override is authoritative; plan decision 1 of the builtin-scores
+ * plan flips that to "AA wins" when it lands — flip this guard with it).
+ *
+ * Limit: the level store is read under the RESOLVED slug only. A model whose
+ * plain score the token-set fallback finds under a synonym key keeps that
+ * plain (highest-variant) value; AA's own slugs are already canonical.
+ *
+ * A model the model map excludes (`null`) stays null at every level.
  */
 export function lookupGdpAt(ref: string, level: EffortLevel | null): number | null {
-  const plain = lookupGdp(ref);
-  if (level === null) return plain;
   const slug = resolveSlug(ref);
-  if (!slug) return plain;
+  if (!slug) return null;
+  const plain = plainGdpOf(slug);
+  if (level === null) return plain;
   if (cfg.gdpval_builtin && Object.hasOwn(cfg.gdpval_builtin, slug)) return plain;
   return valueAtLevel(gdpvalLevels, slug, level, (v: number) => v) ?? plain;
 }
@@ -1382,16 +1397,17 @@ export function lookupGdpAt(ref: string, level: EffortLevel | null): number | nu
 /**
  * A capability column at an effort level (ADR-0038, ADR-0039). Each column
  * resolves on its own: the nearest lower measured level among the entries that
- * carry THIS column, the plain `lookupCapability` value when none does.
+ * carry THIS column, the plain `lookupCapability` value when none does. Same
+ * resolved-slug limit as lookupGdpAt.
  */
 export function lookupCapabilityAt(
   ref: string,
   column: CapabilityColumn,
   level: EffortLevel | null
 ): number | null {
-  const plain = lookupCapability(ref, column);
-  if (level === null) return plain;
   const slug = resolveSlug(ref);
-  if (!slug) return plain;
+  if (!slug) return null;
+  const plain = plainCapabilityOf(slug, column);
+  if (level === null) return plain;
   return valueAtLevel(capabilityLevels, slug, level, (p) => p[column]) ?? plain;
 }

@@ -12,7 +12,8 @@ const GDPVAL_EVALUATION = 'gdpval-aa-normalized';
 /**
  * `slug@level` -> Elo for every non-deprecated record that names a level and
  * carries a finite GDPval value (negative Elo included, as in the plain
- * store). The first record of a slug and level wins.
+ * store). The higher value wins when two records name one slug and level (the rule
+ * buildCapabilityLevels applies per column).
  */
 export function gdpvalLevelsFromRecords(records: ModelsPageRecord[]): Record<string, number> {
   const levels: Record<string, number> = {};
@@ -25,7 +26,7 @@ export function gdpvalLevelsFromRecords(records: ModelsPageRecord[]): Record<str
       : undefined;
     if (typeof elo !== 'number' || !Number.isFinite(elo)) continue;
     const key = effortKey(record.slug, level);
-    if (!Object.hasOwn(levels, key)) levels[key] = elo;
+    if (!Object.hasOwn(levels, key) || elo > levels[key]) levels[key] = elo;
   }
   return levels;
 }

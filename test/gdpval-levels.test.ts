@@ -98,10 +98,11 @@ describe('gdpvalLevelsFromRecords — models page', () => {
     expect(gdpvalLevelsFromRecords([bare, noValue, dead] as any)).toEqual({});
   });
 
-  it('keeps the first record when two name the same slug and level', () => {
-    const a = rec({ suffix: 'High', scores: { 'gdpval-aa-normalized': 1500 } });
-    const b = rec({ suffix: 'High, Default Fallback', scores: { 'gdpval-aa-normalized': 1400 } });
+  it('keeps the higher value when two records name the same slug and level, in either order', () => {
+    const a = rec({ suffix: 'High', scores: { 'gdpval-aa-normalized': 1400 } });
+    const b = rec({ suffix: 'High, Default Fallback', scores: { 'gdpval-aa-normalized': 1500 } });
     expect(gdpvalLevelsFromRecords([a, b] as any)['x@high']).toBe(1500);
+    expect(gdpvalLevelsFromRecords([b, a] as any)['x@high']).toBe(1500);
   });
 });
 
@@ -134,14 +135,30 @@ describe('scan — gdpval_levels store', () => {
     expect(Object.keys(cache.gdpval_scores ?? {}).filter((k) => k.includes('@'))).toEqual([]);
   });
 
-  it('the GDPval page wins over the models page for the same slug@level', async () => {
-    const page = lbRow('id-s', 'Claude Sonnet 5.5 (low)', 111);
+  it('a real GDPval row wins over the models page for the same slug@level', async () => {
+    // a page pair makes the join authoritative (tier 'page'), not derived
+    const page =
+      '{"slug":"claude-sonnet-5-5","name":"Claude Sonnet 5.5 (low)"}' +
+      lbRow('id-s', 'Claude Sonnet 5.5 (low)', 111);
     const cache: Cache = { available_models: [] } as any;
     stubFetch(page, MODELS_PAGE);
-    const runner = createScanRunner(makeRt(cache, () => {}, MODELS_URL));
-    await runner.scan(true);
-    // the id is unknown to the models page, so the row joins on its derived slug
+    await createScanRunner(makeRt(cache, () => {}, MODELS_URL)).scan(true);
     expect(cache.gdpval_levels?.['claude-sonnet-5-5@low']).toBe(111);
+  });
+
+  it('a DERIVED slug (a weak identity) neither beats the models page nor a real row', async () => {
+    // derived: the name makes the slug up, AA's own slug differs on 12 of 142 rows
+    const page =
+      '{"slug":"epsilon","name":"Epsilon Pro (high)"}' +
+      lbRow('id-e1', 'Epsilon Pro (high)', 1000) + // page pair: real
+      lbRow('id-e2', 'Epsilon (high)', 1200) + // no pair, derives 'epsilon': higher Elo
+      lbRow('id-s', 'Claude Sonnet 5.5 (low)', 111); // derived 'claude-sonnet-5-5'
+    const cache: Cache = { available_models: [] } as any;
+    stubFetch(page, MODELS_PAGE);
+    await createScanRunner(makeRt(cache, () => {}, MODELS_URL)).scan(true);
+    expect(cache.gdpval_levels?.['epsilon@high']).toBe(1000); // the real row, not the derived one
+    // the models page carries AA's slug and value: it beats the derived row
+    expect(cache.gdpval_levels?.['claude-sonnet-5-5@low']).toBe(1185.49);
   });
 
   it('keeps a stored level row a later scrape lacks (retention)', async () => {

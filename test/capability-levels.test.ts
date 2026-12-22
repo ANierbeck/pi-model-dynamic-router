@@ -13,7 +13,15 @@ import { buildCapabilityLevels, buildCapabilityProfiles } from '../src/capabilit
 import { createScanRunner } from '../src/scan-runner.js';
 import { SCORE_STORES } from '../src/score-store-diff.js';
 import * as metricsModule from '../src/metrics.js';
-import { MODELS_URL, makeRt, row, stubFetch } from './helpers/score-scrape-world.js';
+import { SCRAPE_VERSION } from '../src/scan-runner.js';
+import { routerLog } from '../src/logger.ts';
+import {
+  MODELS_URL,
+  makeRt,
+  modelsPagePayload,
+  row,
+  stubFetch,
+} from './helpers/score-scrape-world.js';
 import type { Cache } from '../src/types.js';
 
 vi.mock('../src/logger.ts', async (orig) => {
@@ -23,6 +31,7 @@ vi.mock('../src/logger.ts', async (orig) => {
 
 const originalFetch = globalThis.fetch;
 afterEach(() => {
+  vi.mocked(routerLog).mockClear();
   globalThis.fetch = originalFetch;
   metricsModule.setCache({ available_models: [] } as any);
 });
@@ -130,5 +139,51 @@ describe('scan — capability_levels store', () => {
       (p) => typeof p.coding === 'number'
     ).length;
     expect(cache.capability_column_fill?.coding?.count).toBe(plainWithCoding);
+  });
+});
+
+describe('scan — the level stores never hold back the scrape stamp', () => {
+  const stored = (n: number): Record<string, number> =>
+    Object.fromEntries(Array.from({ length: n }, (_, i) => [`old${i}@low`, 1000]));
+  const gdpvalPage =
+    '{"id":"id-1","displayName":"Alpha (low)","creator":{"name":"V"},"elo":1185,"confidenceInterval":"-1 / +1","releaseDate":"2026-01-01"}';
+
+  async function scanWith(cache: Cache): Promise<void> {
+    stubFetch(row('a', 10) + gdpvalPage, modelsPagePayload([['x', 1500]]));
+    await createScanRunner(makeRt(cache, () => {}, MODELS_URL)).scan(true);
+  }
+
+  it('control: a healthy scrape stamps the version', async () => {
+    const cache: Cache = { available_models: [] } as any;
+    await scanWith(cache);
+    expect(cache.scrape_version).toBe(SCRAPE_VERSION);
+  });
+
+  it('a level store that shrank below the ratio keeps its rows but does not block the stamp', async () => {
+    const cache: Cache = {
+      available_models: [],
+      gdpval_levels: stored(100),
+      capability_levels: stored(100),
+    } as any;
+    await scanWith(cache);
+    expect(Object.keys(cache.gdpval_levels ?? {})).toContain('old99@low'); // kept, not dropped
+    expect(cache.scrape_version).toBe(SCRAPE_VERSION);
+  });
+
+  it('logs when the records name no level although profiles were built', async () => {
+    const cache: Cache = { available_models: [] } as any;
+    stubFetch(
+      row('a', 10),
+      modelsPagePayload([['x', 1500]]).replace('"suffix":"Max"', '"suffix":null')
+    );
+    await createScanRunner(makeRt(cache, () => {}, MODELS_URL)).scan(true);
+    expect(cache.capability_profiles?.x?.briefcase).toBe(1500);
+    expect(cache.capability_levels).toBeUndefined();
+    expect(
+      vi
+        .mocked(routerLog)
+        .mock.calls.map((c) => String(c[0]))
+        .join('\n')
+    ).toMatch(/no capability level entries/i);
   });
 });

@@ -8,7 +8,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import * as metrics from '../src/metrics.js';
 import type { Cache, Config } from '../src/types.js';
 
-const PLAIN = { alpha: 1838, beta: 1400 };
+const PLAIN = { alpha: 1838, beta: 1400, gamma: 1300 };
 
 function world(over: Partial<Cache> = {}, builtin?: Record<string, number>): void {
   metrics.setGdpval(PLAIN);
@@ -21,11 +21,20 @@ function world(over: Partial<Cache> = {}, builtin?: Record<string, number>): voi
   metrics.setCache({
     available_models: [],
     gdpval_scores: { ...PLAIN },
-    capability_profiles: { alpha: { briefcase: 1804, coding: 1954, reasoning: 45 } },
-    gdpval_levels: { 'alpha@low': 1185, 'alpha@medium': 1500, 'alpha@max': 1838 },
+    capability_profiles: {
+      alpha: { briefcase: 1804, coding: 1954, reasoning: 45 },
+      gamma: { briefcase: 1400 },
+    },
+    gdpval_levels: {
+      'alpha@low': 1185,
+      'alpha@medium': 1500,
+      'alpha@max': 1838,
+      'gamma@off': 900, // the Non-reasoning row of a family whose plain key is the Reasoning row
+    },
     capability_levels: {
       'alpha@low': { briefcase: 1268, coding: 606 },
       'alpha@max': { briefcase: 1804, coding: 1954, reasoning: 45 },
+      'gamma@off': { briefcase: 1000 },
     },
     ...over,
   } as Cache);
@@ -56,6 +65,23 @@ describe('lookupGdpAt', () => {
 
   it('an unresolvable model is null', () => {
     expect(metrics.lookupGdpAt('p/zzz-unknown-model', 'low')).toBeNull();
+  });
+
+  it('a Non-reasoning row answers only at off, never for a level with reasoning on', () => {
+    // gamma: plain key = the Reasoning row (1300), gamma@off = Non-reasoning (900)
+    expect(metrics.lookupGdpAt('p/gamma', 'off')).toBe(900);
+    expect(metrics.lookupGdpAt('p/gamma', 'high')).toBe(1300);
+    expect(metrics.lookupGdpAt('p/gamma', 'low')).toBe(1300);
+  });
+
+  it('a model the model map excludes stays excluded at every level', () => {
+    metrics.setModelMap({ 'p/alpha': null }, []);
+    try {
+      expect(metrics.lookupGdpAt('p/alpha', 'low')).toBeNull();
+      expect(metrics.lookupCapabilityAt('p/alpha', 'coding', 'low')).toBeNull();
+    } finally {
+      metrics.setModelMap({}, []);
+    }
   });
 
   it('a manual gdpval_builtin override beats the level data', () => {
@@ -91,6 +117,11 @@ describe('lookupCapabilityAt', () => {
   it('a family whose level entries lack the column keeps the plain value', () => {
     world({ capability_levels: { 'alpha@low': { briefcase: 1268 } } });
     expect(metrics.lookupCapabilityAt('p/alpha', 'coding', 'low')).toBe(1954);
+  });
+
+  it('a Non-reasoning record answers only at off', () => {
+    expect(metrics.lookupCapabilityAt('p/gamma', 'briefcase', 'off')).toBe(1000);
+    expect(metrics.lookupCapabilityAt('p/gamma', 'briefcase', 'high')).toBe(1400);
   });
 
   it('an unknown level is the plain lookup', () => {
