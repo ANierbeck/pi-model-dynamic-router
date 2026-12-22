@@ -253,7 +253,7 @@ export function extractLeaderboardIdSlugs(html: string): Record<string, string> 
  * model.
  */
 export function hasUsableGdpval(ref: string): boolean {
-  return (metricsModule.lookupGdp(ref) ?? 0) > 0;
+  return (metricsModule.lookupGdpMeasured(ref) ?? 0) > 0;
 }
 
 /**
@@ -636,7 +636,7 @@ export function createScanRunner(rt: ScanRunnerDeps): ScanRunner {
     if (!allModelRefs.length || Object.keys(gdpval).length === 0) return;
 
     // Only ask the LLM about models the first two tiers can't resolve.
-    const unscored = allModelRefs.filter((ref) => metricsModule.lookupGdp(ref) === null);
+    const unscored = allModelRefs.filter((ref) => metricsModule.lookupGdpMeasured(ref) === null);
     if (!unscored.length) return;
 
     // Serve from cache first (avoid repeat LLM calls for the same models).

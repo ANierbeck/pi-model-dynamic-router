@@ -1,6 +1,9 @@
 # Score new models the router cannot rate today
 
-**Status:** approved (2026-12-21) by the owner. Decision 1 taken the same
+**Status:** in progress (2026-12-22): decision 2 taken on the S1 measurement
+([`docs/research/2026-12-22-briefcase-gdpval-fit.md`](../research/2026-12-22-briefcase-gdpval-fit.md),
+ADR-0041 proposed); S2/S3 not needed (the Briefcase column is already
+stored), S4 and the display part of S5 implemented. Approved (2026-12-21) by the owner. Decision 1 taken the same
 day: **no AA account and no API key** — the Free API source (step S5) is
 dropped, the leaderboard payload is the only source. Open decisions below.
 Depends on
@@ -55,7 +58,7 @@ let the router use it for models the GDPval source does not rate.
    `score_by: intelligence` — this never lets an unrated model pass a
    `min_gdpval` gate; (B) a **calibrated GDPval estimate** — a monotone fit of
    Elo on the index over the models that have both — written next to the
-   measured values, flagged `estimated`, ranked below a measured equal. B gives
+   measured values, flagged `estimated` (no tie-break against a measured equal: a float estimate never ties, ADR-0041). B gives
    new models a place in the gated groups; A alone leaves them out of every
    group with a floor.
 6. **Documented.** AA attribution in the README and in the `/router status`
@@ -64,15 +67,15 @@ let the router use it for models the GDPval source does not rate.
 
 Steps, each red-first where it is code:
 
-- [ ] S1 — Research: rank correlation of Intelligence Index against GDPval-AA
+- [x] S1 — Research: rank correlation of Intelligence Index against GDPval-AA
   Elo on the slugs both sources rate (offline, from the leaderboard payload and
   the restored cache) → `docs/research/`. **Decision 2 is taken on this
   number**; a weak fit means A only.
-- [ ] S2 — Normalized row and the leaderboard-payload extractor, with a fixture
+- [x] ~~S2~~ — not needed: the models-page Briefcase column the router already stores is the same payload's Elo scale; no second extractor or store (research §What was not measured). S2 was: Normalized row and the leaderboard-payload extractor, with a fixture
   trimmed from the real page (Mistral 5, Mistral Large 4, a multi-variant
   model).
-- [ ] S3 — Store `aa_models` via the retention plan's diff; shrink guard applies.
-- [ ] S4 — The axis use chosen in decision 2 (column and/or estimate).
+- [x] ~~S3~~ — not needed, see S2. S3 was: Store `aa_models` via the retention plan's diff; shrink guard applies.
+- [x] S4 — option B only; the Briefcase column already exists as `score_by` (option A) — The axis use chosen in decision 2 (column and/or estimate).
 - ~~S5 — Free-API source~~ — dropped (owner decision 2026-12-21: no key).
 - [ ] S5 — README attribution, `/router status` line, CHANGELOG.
 

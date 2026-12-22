@@ -492,7 +492,7 @@ install never ends up with an empty planning group.
 
 #### GDPval
 
-GDPval is a composite quality score from [Artificial Analysis](https://artificialanalysis.ai/evaluations/gdpval-aa) that combines intelligence, throughput, and cost-efficiency into a single number. Higher = better overall value. The router scrapes scores **once** on first run and caches them; subsequent startups use the cache. Use `/router scan` to force a refresh. Hardcoded fallbacks from `gdpval_builtin` in the config are always loaded as a baseline.
+GDPval is a composite quality score from [Artificial Analysis](https://artificialanalysis.ai/evaluations/gdpval-aa) that combines intelligence, throughput, and cost-efficiency into a single number. Higher = better overall value. The router scrapes scores **once** on first run and caches them; subsequent startups use the cache. Use `/router scan` to force a refresh. Hardcoded fallbacks from `gdpval_builtin` in the config are always loaded as a baseline. A model AA has not benchmarked on GDPval-AA but rates on its models page gets an **estimated** GDPval from its Briefcase column (a line fitted on the models that have both; shown as `~score` in `/router`, replaced by the measured value as soon as AA publishes it; ADR-0041).
 
 #### Price Routing — how `tiered` works
 
