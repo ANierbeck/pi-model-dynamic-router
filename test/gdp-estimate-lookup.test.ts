@@ -160,3 +160,62 @@ describe('/router status shows the estimate', () => {
     );
   });
 });
+
+describe('review round: edges of the estimate', () => {
+  it('a configured model_metrics gdpval beats the estimate, the estimate beats the 50 placeholder', async () => {
+    const { metrics } = await world(
+      { newbie: { briefcase: 1500 }, pinned: { briefcase: 1500 } },
+      { cfg: { model_metrics: { 'acme/pinned': { gdpval: 777 } } } }
+    );
+    metrics.setModelRegistry({ find: () => undefined } as any);
+    expect(metrics.getM('acme/pinned').gdpval).toBe(777);
+    expect(metrics.getM('acme/newbie').gdpval).toBeCloseTo(1550, 3);
+    expect(metrics.getM('acme/unrated').gdpval).toBe(50);
+  });
+
+  it('an Ollama heuristic (cache.gdpval_estimated) is flagged estimated, not measured', async () => {
+    const { metrics } = await world();
+    metrics.setCache({
+      available_models: [],
+      gdpval_scores: { 'gemma-3': 640 },
+      gdpval_estimated: ['gemma-3'],
+    } as any);
+    expect(metrics.lookupGdp('ollama/gemma-3')).toBe(640);
+    expect(metrics.isGdpEstimated('ollama/gemma-3')).toBe(true);
+    expect(metrics.isGdpEstimated('acme/m3')).toBe(false);
+  });
+
+  it('the fit leaves out the Ollama heuristics and refits when only that list changes', async () => {
+    const { metrics } = await world();
+    const before = metrics.gdpEstimatorInfo()!.pairs;
+    // 30 brand-new heuristic pairs that would swell the fit if they counted
+    const gdp: Record<string, number> = {};
+    const prof: Record<string, any> = {};
+    for (let i = 0; i < 30; i++) {
+      gdp[`h${i}`] = 100 + i;
+      prof[`h${i}`] = { briefcase: 2000 - i };
+    }
+    metrics.setCache({
+      available_models: [],
+      gdpval_scores: gdp,
+      capability_profiles: { ...measured().profiles, ...prof },
+      gdpval_estimated: Object.keys(gdp),
+    } as any);
+    expect(metrics.gdpEstimatorInfo()!.pairs).toBe(before);
+    // the list changes alone: the same slugs now count as measured
+    metrics.setCache({ available_models: [], gdpval_estimated: [] } as any);
+    expect(metrics.gdpEstimatorInfo()).toBeNull(); // 60 pairs, but the junk pairs destroy the correlation
+  });
+
+  it('a slug named like a prototype member is not a score', async () => {
+    const { metrics } = await world({ constructor: { briefcase: 1400 } });
+    expect(typeof metrics.lookupGdp('acme/constructor')).not.toBe('function');
+  });
+
+  it('a model only on the models page resolves, a variant of it does not (variant veto)', async () => {
+    const { metrics } = await world({ 'zeta-5': { briefcase: 1500 } });
+    expect(metrics.resolveSlug('acme/zeta-5')).toBe('zeta-5'); // positive control
+    expect(metrics.resolveSlug('acme/zeta-5-mini')).toBeUndefined();
+    expect(metrics.lookupGdp('acme/zeta-5-mini')).toBeNull();
+  });
+});

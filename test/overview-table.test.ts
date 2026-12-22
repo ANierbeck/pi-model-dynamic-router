@@ -30,6 +30,8 @@ describe('formatOverviewTable — estimated GDPval', () => {
     ).slice(2);
     expect(est).toMatch(/a\/new\s+~1770\s/);
     expect(measured).not.toContain('~');
+    // the estimate does not widen the row: every cell after it stays in its column
+    expect(est.indexOf('812')).toBe(measured.indexOf('812'));
   });
 });
 

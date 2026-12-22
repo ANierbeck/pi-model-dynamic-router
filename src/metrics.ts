@@ -452,17 +452,24 @@ export function lookupGdpMeasured(id: string): number | null {
 export function isGdpEstimated(ref: string): boolean {
   const slug = resolveSlug(ref);
   if (!slug) return false;
+  // The Ollama size heuristics are estimates too, whichever store holds them.
+  if (cache.gdpval_estimated?.includes(slug)) return plainGdpOf(slug) !== null;
   return plainGdpOf(slug) === null && estimatedGdpOf(slug, null) !== null;
 }
 
-let gdpEstimator: { gdpvalVersion: number; profiles: unknown; fit: GdpEstimator | null } | null =
-  null;
+let gdpEstimator: {
+  gdpvalVersion: number;
+  profiles: unknown;
+  excluded: unknown;
+  fit: GdpEstimator | null;
+} | null = null;
 
 /** The fitted Briefcase -> GDPval line, or null when the data does not back one. */
 export function gdpEstimatorInfo(): GdpEstimator | null {
   if (
     gdpEstimator?.gdpvalVersion !== gdpvalVersion ||
-    gdpEstimator.profiles !== capabilityProfiles
+    gdpEstimator.profiles !== capabilityProfiles ||
+    gdpEstimator.excluded !== cache.gdpval_estimated
   ) {
     // Ollama estimates (cache.gdpval_estimated) are not measurements.
     const estimated = new Set(cache.gdpval_estimated ?? []);
@@ -473,6 +480,7 @@ export function gdpEstimatorInfo(): GdpEstimator | null {
     gdpEstimator = {
       gdpvalVersion,
       profiles: capabilityProfiles,
+      excluded: cache.gdpval_estimated,
       fit: fitGdpEstimator(measured, capabilityProfiles),
     };
   }
@@ -496,7 +504,7 @@ function plainGdpOf(slug: string): number | null {
   if (lastIndexVersion !== gdpvalVersion) buildGdpvalIndex();
 
   // Direct slug → score (fast path)
-  const direct = gdpval[slug];
+  const direct = Object.hasOwn(gdpval, slug) ? gdpval[slug] : undefined;
   if (direct !== undefined) return direct;
 
   // Token-set fallback (slug may be a synonym whose score is stored under
@@ -830,7 +838,9 @@ export function getM(ref: string): Metrics {
   if (metrics[ref]) {
     // gdpval is NOT cached — it can change as model-map / scraped scores
     // load. Always recompute it so the TUI reflects the current state.
-    metrics[ref].gdpval = lookupGdp(ref) ?? cfg.model_metrics?.[ref]?.gdpval ?? 50;
+    // Measured beats a configured value beats the Briefcase estimate (ADR-0041).
+    metrics[ref].gdpval =
+      lookupGdpMeasured(ref) ?? cfg.model_metrics?.[ref]?.gdpval ?? lookupGdp(ref) ?? 50;
 
     // Heal stale cost_per_m PLACEHOLDERS only: 'unknown' (written before the
     // registry was published, e.g. pi-claude) and 0 (scan placeholders for
@@ -860,7 +870,7 @@ export function getM(ref: string): Metrics {
   }
 
   return (metrics[ref] = {
-    gdpval: lookupGdp(ref) ?? cm.gdpval ?? 50,
+    gdpval: lookupGdpMeasured(ref) ?? cm.gdpval ?? lookupGdp(ref) ?? 50,
     throughput_tps: cm.throughput_tps ?? 100,
     avg_latency_ms: cm.avg_latency_ms ?? 1000,
     cost_per_m: costPerM,

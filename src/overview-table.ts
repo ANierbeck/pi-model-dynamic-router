@@ -106,7 +106,7 @@ export function formatOverviewTable(rows: OverviewRow[], nameWidth: number): str
   const width = Math.max(5, Math.min(nameWidth, Math.max(...names.map((n) => n.length), 5)));
   const cols: Array<{ head: string; w: number; left?: boolean }> = [
     { head: 'Model', w: width, left: true },
-    { head: 'GDP', w: 4 },
+    { head: 'GDP', w: 5 },
     { head: 'Lat ms', w: 6 },
     { head: 'tok/s', w: 5 },
     { head: '$/M in/out', w: 11 },

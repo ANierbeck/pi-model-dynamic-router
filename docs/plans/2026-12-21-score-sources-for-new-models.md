@@ -58,7 +58,7 @@ let the router use it for models the GDPval source does not rate.
    `score_by: intelligence` — this never lets an unrated model pass a
    `min_gdpval` gate; (B) a **calibrated GDPval estimate** — a monotone fit of
    Elo on the index over the models that have both — written next to the
-   measured values, flagged `estimated`, ranked below a measured equal. B gives
+   measured values, flagged `estimated` (no tie-break against a measured equal: a float estimate never ties, ADR-0041). B gives
    new models a place in the gated groups; A alone leaves them out of every
    group with a floor.
 6. **Documented.** AA attribution in the README and in the `/router status`
