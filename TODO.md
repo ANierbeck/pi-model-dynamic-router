@@ -4,7 +4,7 @@
 > GitHub Release v2.0.0, npm publish, npm `latest` = 2.0.0). Items closed in v1.6.1
 > or earlier are removed from this file;
 > their history lives in `CHANGELOG.md` and git.
-> **Last Updated**: 2026-11-28 (checked against `origin/main` @ `8bcb31f`; `npm audit` re-run 2026-11-28: 0 findings; Dependabot: 0 open alerts, checked live 2026-11-27).
+> **Last Updated**: 2026-12-22 (Dependabot: 1 open alert, checked live 2026-12-22; alert #54 triaged below).
 > Plan status is owned by the plan index, `docs/plans/README.md`; this file names the tasks and points to the plans, it does not repeat their status.
 
 ## 📌 **IMPORTANT RULES**
@@ -552,6 +552,16 @@ clean; the Dependabot alerts auto-close.
   pin and held the tree at 11.0.5; it now resolves 11.0.10. Reach was nil
   (dev tools, repo-controlled globs, not in dist). Pinned by
   `test/dependency-lock-security.test.ts` (floor 11.0.7).
+- `vite` (Dependabot alert #54, critical, CVE-2026-140097 /
+  GHSA-p4f5-76q4-ffq7, network-exposed dev-server RCE, installed 8.3.6) —
+  **NOT REACHABLE, OPEN (triaged 2026-12-22)**. Dev-only and transitive via
+  vitest 5.1.0 / @vitest/mocker; zero vite markers in the shipped dist
+  bundles, and no vite config, dev server, `--host`, or `server.host` exists,
+  so the advisory precondition is absent. The in-range lock refresh to 8.3.7
+  satisfies both consumer peer ranges and is the next fix path, but it needs
+  its own dependency round with tsc, the suite, unchanged coverage
+  thresholds, and build (section 10); it is deliberately not mixed into
+  routing PR #260.
 
 **Host-pinned undici alert — RESOLVED by the host (2026-11-04):** pi 1.5.0
 pins undici 8.12.3 itself, so the `"overrides": { "undici": "8.12.2" }` from
@@ -884,4 +894,4 @@ None of them blocks the Laya release gate.
 
 ---
 
-*Last updated: 2026-11-28*
+*Last updated: 2026-12-22*
