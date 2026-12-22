@@ -24,6 +24,7 @@ export const SCORE_STORES = [
   'gdpval_provenance',
   'gdpval_unjoined',
   'gdpval_levels',
+  'capability_levels',
 ] as const;
 export type ScoreStoreName = (typeof SCORE_STORES)[number];
 

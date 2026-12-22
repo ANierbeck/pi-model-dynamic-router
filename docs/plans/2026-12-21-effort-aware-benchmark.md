@@ -185,7 +185,7 @@ departures get a new ADR):
   §10). `gdpval_levels` (`slug@level`) from the GDPval page's rows, gaps
   filled from the models page; a score store of the retention diff. Red: the
   extractor returned no `levels` and `SCORE_STORES` lacked the store.
-- (c) `capability_levels` (`slug@level`) from the models page; plain
+- (c) **Done 2026-12-22.** `capability_levels` (`slug@level`) from the models page; plain
   profiles unchanged; the drift alarm keeps counting the plain profiles (red:
   `claude-sonnet-5-5@low` carries coding 606 and the plain key still 1955;
   the alarm's count does not change when level entries exist).

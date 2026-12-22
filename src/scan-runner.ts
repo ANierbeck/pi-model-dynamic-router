@@ -11,7 +11,7 @@ import { extractEvaluationCatalog, extractModelsPageRecords } from './aa-models-
 import type { ModelsPageRecord } from './aa-models-page.ts';
 import { extractCapabilities } from './capabilities.ts';
 import { assessCapabilityColumns, carryOverStaleColumns } from './capability-drift.ts';
-import { buildCapabilityProfiles } from './capability-columns.ts';
+import { buildCapabilityLevels, buildCapabilityProfiles } from './capability-columns.ts';
 import { effortKey, levelOfDisplayName } from './effort-level.ts';
 import { gdpvalLevelsFromRecords } from './gdpval-levels.ts';
 import { probeAndCache } from './classifier-cloud-probe.ts';
@@ -900,12 +900,17 @@ export function createScanRunner(rt: ScanRunnerDeps): ScanRunner {
           let scrapedProfiles: NonNullable<Cache['capability_profiles']> = {};
           let modelsRecords: ModelsPageRecord[] = [];
           try {
+            const catalog = modelsPageHtml === null ? {} : extractEvaluationCatalog(modelsPageHtml);
             if (modelsPageHtml !== null) modelsRecords = extractModelsPageRecords(modelsPageHtml);
             const profiles =
-              modelsPageHtml === null
-                ? {}
-                : buildCapabilityProfiles(modelsRecords, extractEvaluationCatalog(modelsPageHtml));
+              modelsPageHtml === null ? {} : buildCapabilityProfiles(modelsRecords, catalog);
             scrapedProfiles = profiles;
+            // The same records per effort level (ADR-0039). Its own record:
+            // the drift alarm below and the stale-column carry-over judge the
+            // plain profiles only.
+            const capabilityLevels =
+              modelsPageHtml === null ? {} : buildCapabilityLevels(modelsRecords, catalog);
+            if (Object.keys(capabilityLevels).length) scraped.capability_levels = capabilityLevels;
             if (Object.keys(profiles).length) {
               scraped.capability_profiles = profiles;
               // Fresh only when the reasoning column arrived: profiles that
