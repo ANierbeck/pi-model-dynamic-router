@@ -1,7 +1,8 @@
 # An explicit minor-version ref resolves to the newest same-major slug (glm-5.4 → glm-5-3)
 
-**Status:** proposed (2026-12-22) — root cause proven by direct probe, no code
-changed. Owner approved writing this plan on 2026-12-22. Sibling plans:
+**Status:** in progress (2026-12-22) — owner selected option A on
+2026-12-22; red-first implementation is starting. Root cause proven by direct
+probe. Sibling plans:
 [empty planning group](2026-12-22-planning-group-empty.md),
 [resolve fallback not visible](2026-12-22-resolve-fallback-not-visible.md).
 
@@ -61,8 +62,8 @@ change. Any option lands red-first (§4) against the pinned tests listed above.
 
 ## Open decisions
 
-1. Option A, option B, or keep the approximation and document it?
-2. May an estimated score outrank a measured one within a family, or does
-   measured-always-wins stay absolute?
-3. Version-less refs keep same-major-newest unchanged? (proposal: yes —
-   tested behaviour)
+1. **Decided 2026-12-22:** option A — exact normalized version-tuple match
+   over the capability-only keys before the fuzzy stage, with `variantVeto`.
+2. **Decided 2026-12-22:** measured-always-wins stays absolute (ADR-0041) in
+   ranking and tie-breaks.
+3. **Decided 2026-12-22:** version-less refs keep same-major-newest unchanged.

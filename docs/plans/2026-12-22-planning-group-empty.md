@@ -1,8 +1,8 @@
 # The planning group admits no candidate from the current pool
 
-**Status:** proposed (2026-12-22) — root cause proven by probe against the live
-cache, no code changed. Owner approved writing this plan on 2026-12-22;
-implementation waits for the open decisions below. Sibling plans:
+**Status:** proposed (2026-12-22) — owner decided on 2026-12-22 to wait for
+pi 1.11.0 coverage; no threshold or gate change now. Root cause proven by
+probe against the live cache. Sibling plans:
 [resolve fallback not visible](2026-12-22-resolve-fallback-not-visible.md)
 (the candidates `resolve_model_group` shows come from the fallback cascade),
 [versioned-ref slug resolution](2026-12-22-versioned-ref-slug-resolution.md).
@@ -69,9 +69,10 @@ this is a data-coverage and threshold problem:
 
 ## Open decisions
 
-1. `min_score: 35` keep, lower (to ~25 so the four measured refs pass), or
-   drop — and which column: `reasoning` alone or a blend?
-2. May an unprofiled model pass via a GDPval fallback, or does
-   `require_score_column: true` stay strict?
-3. Is the 5.5 profile absence investigated first (own plan) or accepted as
-   retention?
+1. **Decided 2026-12-22:** keep `min_score: 35` and `score_by: reasoning`
+   while waiting for pi 1.11.0 coverage; revisit after the alignment round.
+2. **Decided 2026-12-22:** `require_score_column: true` stays strict during
+   the wait; no GDPval fallback for unprofiled models.
+3. **Decided 2026-12-22:** investigate the 5.5 profile absence separately
+   before any threshold change; whether it is a retention defect is still
+   unverified.
