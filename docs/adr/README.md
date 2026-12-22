@@ -67,3 +67,4 @@ Each ADR is a numbered file: `NNNN-title-in-kebab-case.md`, containing:
 - [0037 — Drop the `<group>:use-static` variant and the keyword static classifier (accepted)](0037-drop-static-classifier-and-use-static-variant.md)
 - [0038 — The effort level is a scoring dimension of one model identity, and the persisted group list stays level-independent (accepted)](0038-effort-level-as-scoring-dimension.md)
 - [0039 — Effort-level values live in their own stores, not next to the plain keys (accepted)](0039-effort-levels-in-separate-stores.md)
+- [0040 — Group floors and caps can be relative to the scored pool (proposed)](0040-group-floors-relative-to-the-pool.md)
