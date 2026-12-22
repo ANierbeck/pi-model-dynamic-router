@@ -2,6 +2,24 @@
 
 ## [Unreleased]
 
+### Changed
+
+- **Group floors and caps can be relative to the scored pool (ADR-0040).**
+  New keys `max_gdpval_pct` and `min_score_pct`; `min_gdpval_pct` keeps its
+  name. Each pct key reads the column of its absolute twin (GDPval for the
+  two `*_gdpval_pct` keys, the group's `score_by` column for `min_score_pct`)
+  and is measured against the best value in the group's eligible pool — the
+  models left after the exclude, cost, context and absolute-cap gates, so no
+  floor shapes the base. The gates are now independent: `min_gdpval` no
+  longer switches `min_gdpval_pct` off (it used to be an `else if`), so a
+  config that set both now applies both. A pool of fewer than 3 scored models
+  or a non-positive best value stands the pct gates down. They run in the
+  live and `/router` paths only; the persisted list applies none (a documented
+  departure from ADR-0010's parity, pinned by test). `detectGroup` reads a
+  pct floor as the absolute floor it resolves to. `/router` shows each
+  group's floors and caps and their form. The shipped config still uses
+  absolute floors; moving it to pct values waits for a measurement.
+
 ### Added
 
 - **Per-effort-level scores, stored and queryable (data layer only; routing

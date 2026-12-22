@@ -84,8 +84,17 @@ export interface Group {
   top_k?: number;
   pipeline?: PipeStep[];
   models?: string[];
+  /**
+   * Quality floor as a percentage of the best GDPval in the group's eligible
+   * pool (ADR-0040). Independent of `min_gdpval`: both apply when both are
+   * set. Stands down below 3 scored refs or with a non-positive best value.
+   */
   min_gdpval_pct?: number;
   min_gdpval?: number;
+  /** Upper tier boundary as a percentage of the pool's best GDPval (ADR-0040); the relative form of `max_gdpval`. */
+  max_gdpval_pct?: number;
+  /** Floor on the `score_by` column as a percentage of the pool's best value in it (ADR-0040); the relative form of `min_score`. */
+  min_score_pct?: number;
 
   /**
    * Maximum GDPval a group member may have — the hard upper tier boundary,

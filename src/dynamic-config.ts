@@ -167,7 +167,16 @@ export function filterModelsForGroup(
     isFree: (ref) => byRef.get(ref)?.isFreeModel ?? false,
   };
   const kept = new Set(
-    applyGroupFilters([...byRef.keys()], groupConfig, cfg, false, undefined, lookups)
+    applyGroupFilters(
+      [...byRef.keys()],
+      groupConfig,
+      cfg,
+      false,
+      undefined,
+      lookups,
+      undefined,
+      false
+    )
   );
   return models.filter((m) => kept.has(m.ref));
 }
@@ -295,7 +304,20 @@ export function collectGroupModels(
     // gates as every other candidate (ADR-0010).
     if (isBlockedRef(origModel)) continue;
     if (lookupGdp(origModel) === null) continue;
-    if (applyGroupFilters([origModel], groupConfig, cfg).length === 0) continue;
+    // The persisted list applies no pct gate (ADR-0040 Decision 5): a lone ref has no pool.
+    if (
+      applyGroupFilters(
+        [origModel],
+        groupConfig,
+        cfg,
+        false,
+        undefined,
+        undefined,
+        undefined,
+        false
+      ).length === 0
+    )
+      continue;
 
     modelsToInclude.add(origModel);
     includedByKey.set(identityKey(origModel), origModel);

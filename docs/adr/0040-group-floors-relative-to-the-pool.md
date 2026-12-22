@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed (2026-12-22). Becomes Accepted only when the owner says so. Plan:
+Accepted (2026-12-22, owner: "mach einfach … jetzt"). Plan:
 [`docs/plans/2026-11-24-relative-group-thresholds.md`](../plans/2026-11-24-relative-group-thresholds.md).
 Reverses one trade-off of ADR-0023 (absolute cap) and departs from one
 property of ADR-0010 (persist, live and display agree by construction);

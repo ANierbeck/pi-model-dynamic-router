@@ -70,10 +70,10 @@ flowchart TD
         direction TB
         G1["exclude_providers / exclude_models<br/>(+ user-layer exclude rules)"] --> G2["dedup by model identity"]
         G2 --> G3["non_agent_model_prefixes<br/>(user layer, off by default —<br/>ADR-0025 Phase D)"]
-        G3 --> G4["min_gdpval / min_gdpval_pct<br/>(null score FAILS a strict gate)"]
-        G4 --> G5["max_gdpval<br/>(upper bound, ADR-0023)"]
-        G5 --> G6["max_cost · max_cost_per_m<br/>(billing-aware: subscription/local =<br/>sunk cost, unpriced PAYG drops)"]
-        G6 --> G7["min_context_length (strict)"]
+        G3 --> G4["require_score_column"]
+        G4 --> G5["max_cost · max_cost_per_m<br/>(billing-aware: subscription/local =<br/>sunk cost, unpriced PAYG drops)"]
+        G5 --> G6["min_context_length (strict) ·<br/>max_gdpval (upper bound, ADR-0023)"]
+        G6 --> G7["quality gates, independent (ADR-0040):<br/>min_gdpval · min_gdpval_pct · max_gdpval_pct ·<br/>min_score · min_score_pct<br/>(null score FAILS; pct base = the pool above)"]
     end
 
     BUDGET["6 · Budget filter — filterByBudget<br/>(providers.*.budget, default off;<br/>subscription providers with no<br/>remaining tokens drop out)"]

@@ -16,6 +16,7 @@ import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { formatEffortLevels } from './effort-levels-report.ts';
+import { describeGroupBounds } from './group-bounds.ts';
 import { costTracker } from './cost-tracker.ts';
 import { cacheWarmTotals } from './cache-warming.ts';
 import { formatOverviewTable, displayMetricsFor, type OverviewRow } from './overview-table.ts';
@@ -1839,6 +1840,9 @@ export function createCommands(rt: CommandDeps): void {
             lines.push(
               `┌─ ${groupName}${activeMarker} `.padEnd(72, '─') + ` ${method}${fallbackInfo} ─`
             );
+
+            const bounds = describeGroupBounds(g);
+            if (bounds) lines.push(`│ Floors and caps: ${bounds}`);
 
             if (topModels.length === 0 && g.method === 'dynamic') {
               lines.push('│ Routes per prompt via content classification:');

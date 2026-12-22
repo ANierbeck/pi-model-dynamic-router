@@ -115,7 +115,9 @@ describe('group decision debug log (Phase 0 step 1)', () => {
     expect(line).toContain('excluded:');
     expect(line).toContain('claude-bridge/claude-opus-5-5=max_gdpval');
     expect(line).toContain('claude-bridge/claude-sonnet-5-5=max_gdpval');
-    expect(line).toContain('mistral/unscored-thing=min_gdpval');
+    // the absolute cap runs with the eligibility gates, before the floors
+    // (ADR-0040): an unscored ref fails the cap first
+    expect(line).toContain('mistral/unscored-thing=max_gdpval');
   });
 
   it('flags unhealthy and rate-limited candidates', () => {
@@ -160,7 +162,7 @@ describe('applyGroupFilters drop recorder', () => {
       expect.arrayContaining([
         ['claude-bridge/claude-opus-5-5', 'max_gdpval'],
         ['claude-bridge/claude-sonnet-5-5', 'max_gdpval'],
-        ['mistral/unscored-thing', 'min_gdpval'],
+        ['mistral/unscored-thing', 'max_gdpval'],
       ])
     );
     expect(drops).toHaveLength(3);

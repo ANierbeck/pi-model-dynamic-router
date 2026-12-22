@@ -1,6 +1,6 @@
 # Group quality floors relative to the scored pool instead of absolute GDPval numbers
 
-**Status:** proposed — 2026-11-24; direction chosen by the owner
+**Status:** in progress — gates implemented 2026-12-22 (ADR-0040 accepted); shipped pct values and the config switch wait for the measurement (open decision 1); direction chosen by the owner
 2026-12-21 ("floors that move with the benchmark instead of fixed numbers").
 Works together with
 [`2026-12-21-effort-aware-benchmark.md`](2026-12-21-effort-aware-benchmark.md)
@@ -9,7 +9,7 @@ land before or together with that plan's level-aware gates, and the shipped
 pct values are calibrated on its level-aware scores.
 
 Step (0) drafted 2026-12-22: [ADR-0040](../adr/0040-group-floors-relative-to-the-pool.md)
-(Proposed — code waits for the owner's acceptance).
+(Accepted 2026-12-22; the gates, `detectGroup`, the `/router` line and the parity pins are implemented).
 
 **Verified against:** `main` @ `d29f01c`, re-checked 2026-12-21 @ `003c90d`
 (line numbers unchanged; the pct base is still `refs.map(L.gdp)`, L341;
