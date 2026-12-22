@@ -496,7 +496,7 @@ GDPval is a composite quality score from [Artificial Analysis](https://artificia
 
 #### Price Routing — how `tiered` works
 
-1. **Filter** — discard any model whose GDPval score is below the group's threshold: `min_gdpval` (absolute) or `min_gdpval_pct` (percent of the best GDPval score in the candidate pool).
+1. **Filter** — discard any model whose GDPval score is below the group's threshold: `min_gdpval` (absolute) and/or `min_gdpval_pct` (percent of the best GDPval score in the group's eligible pool); the matching caps are `max_gdpval` / `max_gdpval_pct`, and `min_score` / `min_score_pct` do the same for the `score_by` column. All configured gates apply (ADR-0040).
 2. **Sort** — rank survivors by billing tier first, then by effective cost within each tier:
    - Tier 0: free models
    - Tier 1: subscription (lowest rate-limit pressure first, then cost)

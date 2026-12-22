@@ -51,7 +51,7 @@ describe('/router command description', () => {
 // and the overview footer named only 4 of the subcommands).
 type Handler = (args: string, ctx: unknown) => Promise<void>;
 
-function routerCommand(): {
+function routerCommand(groups: Record<string, unknown> = { simple: { method: 'tiered' } }): {
   handler: Handler;
   complete: (prefix: string) => Array<{ value: string }> | null;
 } {
@@ -61,7 +61,7 @@ function routerCommand(): {
     load: () => {},
     sessionCtx: undefined,
     router: { setSessionCtx: () => {} },
-    cfg: { model_groups: { simple: { method: 'tiered' } } },
+    cfg: { model_groups: groups },
     cache: {},
     resolve: () => null,
     rateLimitManager: { getLimits: () => new Map() },
@@ -73,9 +73,9 @@ function routerCommand(): {
   return { handler: def!.handler, complete: def!.getArgumentCompletions };
 }
 
-async function routerReply(args: string): Promise<string> {
+async function routerReply(args: string, groups?: Record<string, unknown>): Promise<string> {
   const notes: string[] = [];
-  await routerCommand().handler(args, { ui: { notify: (m: string) => notes.push(m) } });
+  await routerCommand(groups).handler(args, { ui: { notify: (m: string) => notes.push(m) } });
   return notes.join('\n');
 }
 
@@ -110,6 +110,13 @@ describe('/router subcommand list', () => {
     const reply = await routerReply('levels');
     expect(reply).not.toContain('Unknown /router subcommand');
     expect(reply).toMatch(/no effort-level data/i);
+  });
+
+  it('a group view names the floors and caps with their form (ADR-0040)', async () => {
+    const reply = await routerReply('', {
+      elite: { method: 'best', min_gdpval_pct: 90, max_gdpval: 1900 },
+    });
+    expect(reply).toContain('GDPval ≥ 90% of pool best, ≤ 1900');
   });
 
   it('a group name still shows the group', async () => {
