@@ -8,6 +8,9 @@ Works together with
 land before or together with that plan's level-aware gates, and the shipped
 pct values are calibrated on its level-aware scores.
 
+Step (0) drafted 2026-12-22: [ADR-0040](../adr/0040-group-floors-relative-to-the-pool.md)
+(Proposed — code waits for the owner's acceptance).
+
 **Verified against:** `main` @ `d29f01c`, re-checked 2026-12-21 @ `003c90d`
 (line numbers unchanged; the pct base is still `refs.map(L.gdp)`, L341;
 `resolveGroup` intersects with the persisted `g.models`, L1201; ADR-0010,
@@ -59,7 +62,9 @@ but is half-wired:
    high scorer inflates the floor for the models the user can actually
    choose. The pct gate and its base use the group's ranking column
    (`score_by`, default `gdpval`): a `score_by: 'coding'` group's floor is
-   a coding-score band, not a GDPval band. With the effort plan, the base
+   a coding-score band, not a GDPval band. *(Refined in ADR-0040
+   Decision 2: `min_gdpval_pct` and `max_gdpval_pct` keep reading GDPval, as
+   their names say; the `score_by` band is the new `min_score_pct`.)* With the effort plan, the base
    and the gate use the turn's level-aware scores (each candidate at its
    effective level), so the band is "the best x % of what runs at this
    level" — a low thinking level does not empty a group by itself.
@@ -138,7 +143,7 @@ but is half-wired:
 
 ## Steps
 
-- [ ] (0) Proposed ADR: group floors and caps relative to the scored pool
+- [x] (0) Proposed ADR (drafted 2026-12-22, ADR-0040; awaits acceptance): group floors and caps relative to the scored pool
       (reverses ADR-0023's absolute-cap trade-off) and the persisted list
       without pct gates (departure from ADR-0010). Owner accepts it before
       code.
