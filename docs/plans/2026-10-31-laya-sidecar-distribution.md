@@ -1,15 +1,11 @@
 # Laya sidecar distribution: give every user a classifier they can actually run
 
-**Status:** done 2026-11-13 except the release action; **2.0.0 release blocker since 2026-11-08** (owner:
-"everything Laya" ships before the release). Owner decisions 1–4 are
-made (see below); the merge documents Laya as experimental (commit
-`fe9d913`). Remaining work: only the weights publish (live-queue parity DONE
-2026-11-13, 259/260; packaging DONE 2026-11-12 via PR #157/#159; per-platform
-install docs DONE; `/health` contract tests done 2026-11-08). The weights
-publish is a release action — separate explicit owner approval per AGENTS.md
-§1. All plan steps are checked; nothing in this plan is open except that action. The Linux/Windows latency measurement is WAIVED
-(owner 2026-11-08: modern PCs are assumed similar). The r2 weights publish
-is a release action — separate explicit approval per AGENTS.md §1.
+**Status:** done 2026-11-28 — the weights publish shipped as GitHub Release
+`laya-router-v1.0.0` (tag on `c0783a6`). Owner decisions 1–4 are made; the
+merge documents Laya as experimental (commit `fe9d913`). Packaging PR
+#157/#159, live-queue parity 259/260, per-platform install docs and `/health`
+contract tests are done. The Linux/Windows latency measurement is WAIVED
+(owner 2026-11-08: modern PCs are assumed similar). No plan step remains open.
 
 This plan decides what the merged feature can promise users (AGENTS.md §11: one problem per plan — the `laya-spike` → `main` merge itself is not a plan).
 
@@ -76,7 +72,8 @@ commits `67c3cbd` (checked 2026-10-31) and `fe9d913` (checked 2026-11-01; decisi
   WAIVED by the owner 2026-11-08: modern PCs are assumed similar; the Apple
   Silicon fp32 numbers in
   `docs/research/2026-11-08-onnxruntime-node-spike.md` stand as reference.
-- [x] Packaging, pinned revision, checksum — DONE 2026-11-12 via the child plan (`docs/plans/2026-11-11-onnx-sidecar-package.md`, PR #157) plus the one-backend installer (PR #159). Install docs per platform: the tested darwin/arm64 path is documented; the other platforms' docs are part 2, still open. **Planned in** `docs/plans/2026-11-11-onnx-sidecar-package.md` (decisions D1–D8 taken 2026-11-11).
+- [x] Packaging, pinned revision, checksum — DONE 2026-11-12 via the child plan (`docs/plans/2026-11-11-onnx-sidecar-package.md`, PR #157) plus the one-backend installer (PR #159). Install docs per platform: the tested darwin/arm64 path was documented here;
+  the other platforms' docs were completed in the separate per-platform step below. **Planned in** `docs/plans/2026-11-11-onnx-sidecar-package.md` (decisions D1–D8 taken 2026-11-11).
 - [x] `test/package-contents.test.ts` pins the shipped file set (allowlist since commit `0dff78b`) — the spike directory and owner paths cannot ship.
 - [x] Per-platform install docs with the packaged sidecar — the
   `laya-sidecar/README.md` covers install (bash and PowerShell), start

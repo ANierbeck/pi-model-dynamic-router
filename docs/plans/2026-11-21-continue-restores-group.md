@@ -1,7 +1,8 @@
 # `--continue` restores the router group, not the model that answered last
 
 **Status:** in progress — approved by the owner 2026-11-21 (option "the router
-restores the group").
+restores the group"). Implementation and docs merged in PR #202 (`36ddef3`);
+step 4 (owner live check) remains open.
 
 **Verified against:** `main` @ `4152053`; pi-coding-agent 1.6.0
 `dist/core/sdk.js` L84–104 (model restore on an existing session) and L297–302

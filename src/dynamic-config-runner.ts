@@ -14,6 +14,7 @@ import {
   buildModelsWithMetadata,
   collapseSameSlugClusters,
   filterModelsForGroup,
+  lookupsFromMetadata,
   sortModelsForGroup,
   collectGroupModels,
   computeFallbackGroups,
@@ -30,7 +31,7 @@ import { routerLog, errorLog } from './logger.ts';
 import * as metricsModule from './metrics.ts';
 import { lookupGdp } from './metrics.ts';
 import { PROVIDER_MAP } from './providers.ts';
-import { isVirtualGroupRef, Router } from './routing.ts';
+import { eligiblePool, isVirtualGroupRef, resolvedMinGdpval, Router } from './routing.ts';
 import type { RouterTurnState, SessionStore } from './turn-state.ts';
 import { checkScanSanity } from './scan-sanity.ts';
 import { isStreamableRef } from './streamable-refs.ts';
@@ -579,7 +580,24 @@ export function createDynamicConfigRunner(rt: DynamicConfigRunnerDeps): {
       // Fallback order: nearest higher quality first, then lower — so a failing group
       // escalates before it degrades. Explicitly configured chains are
       // authoritative and left untouched (Sourcery PR #67 round).
-      computeFallbackGroups(dynamicGroups);
+      // A pct-floored group sorts by the floor its pool resolves to, not as
+      // "no constraint" (ADR-0040 Decision 6).
+      const metadataLookups = lookupsFromMetadata(clusterRepModels);
+      computeFallbackGroups(dynamicGroups, (g) => {
+        const floor = resolvedMinGdpval(
+          g,
+          eligiblePool(
+            clusterRepModels.map((m) => m.ref),
+            g,
+            rt.cfg,
+            false,
+            undefined,
+            metadataLookups
+          ),
+          metadataLookups
+        );
+        return floor > 0 ? floor : undefined;
+      });
 
       // 10. Persist the dynamic configuration.
       // IMPORTANT: the object literal still spreads from `cfg` (which may be a

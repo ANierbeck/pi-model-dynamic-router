@@ -2,8 +2,137 @@
 
 ## [Unreleased]
 
+### Added
+
+- **GDPval estimate for models AA has not benchmarked (ADR-0041).**
+  A model with no GDPval-AA row but a Briefcase value (Mistral 5 Flash and
+  Nano) is scored through a Theil-Sen line fitted on the 77 models that have
+  both (Spearman 0.97, typical error about 55 Elo), so it can enter the
+  quality groups. A measured value always wins, and the estimate stands down
+  below 20 pairs or a rank correlation of 0.9. `/router` prints `~score` for
+  an estimated model and a Scan line names the fit. The model identity now
+  falls back to the capability-profile keys when no GDPval key matches.
+  The plan's leaderboard-payload store (Intelligence Index) was not needed.
+
+- **Per-effort-level scores, stored and queryable (data layer only; routing
+  does not use them yet).** Artificial Analysis measures the same model at
+  several effort levels (Sonnet 5.5 coding: 606 at `low`, 1955 at `max`), but
+  the router kept only the highest variant. The scan now also stores the
+  GDPval Elo (`gdpval_levels`) and the three capability columns
+  (`capability_levels`) per level, keyed `slug@level`, in two records of their
+  own: the plain scores keep their meaning (the highest variant) and gain no
+  new key. The level-aware lookups (`lookupGdpAt`, `lookupCapabilityAt`) read
+  the effective level Pi will run (`clampThinkingLevel`), fall back to the
+  nearest lower measured level, and keep the plain value for families without
+  level entries; a `Non-reasoning` row answers only for `off`. `SCRAPE_VERSION`
+  is 6, so every cache re-reads AA once and fills the two records. New
+  `/router levels [filter]` shows what AA measured per level
+  ([ADR-0038](docs/adr/0038-effort-level-as-scoring-dimension.md),
+  [ADR-0039](docs/adr/0039-effort-levels-in-separate-stores.md)).
+
+- **A drift alarm for the capability columns, and a status line for it.**
+  Whenever the Artificial Analysis scrape runs (the first scan of a cache, a
+  version bump, `/router scan`) the router counts the profiles each column
+  (briefcase, coding, reasoning) received. A column that gets no value, or
+  fewer than half of the count of the last good scrape, is stale: the scan logs
+  a warning that names the column and the models page
+  (`leaderboard_models_url`), and every profile that lacks the column keeps its
+  stored value for it. A column that keeps delivering some values but stays
+  stale for three scrapes in a row is treated as really shrunk: its baseline
+  resets and the scan logs that once. With `leaderboard_models_url` unset (off
+  on purpose) the check does not run. `/router status` shows a `Capability columns:`
+  line with each column's profile count and the date of its last good fill, or
+  `STALE since <date>`; with the URL unset the line ends in `(models page off)`,
+  because the scan then leaves an old state untouched. The state is persisted as `capability_column_fill` in
+  the scan cache.
+  (`docs/plans/2026-12-21-capability-columns-from-models-page.md`)
+
+### Changed
+
+- **Pi host aligned to 1.11.0.** The `@earendil-works/pi-ai`,
+  `pi-coding-agent` and `pi-tui` devDependencies move from exact `1.10.0` to
+  exact `1.11.0`; the lockfile moves only the eight host packages. The
+  host-declared `minimatch` spec moves `11.0.9 → 11.0.13`, while the resolved
+  version stays `11.0.10` under the existing `^11.0.9` override. A controlled
+  same-commit, same-state
+  before/after measurement found no registry, discovery-pool or group-candidate
+  diff. All gates and both mandatory virtual-model spikes pass; no group or
+  exclude configuration changed. See
+  `docs/research/2026-12-22-pi-1.11.0-alignment.md`.
+
+- **Group floors and caps can be relative to the scored pool (ADR-0040).**
+  New keys `max_gdpval_pct` and `min_score_pct`; `min_gdpval_pct` keeps its
+  name. Each pct key reads the column of its absolute twin (GDPval for the
+  two `*_gdpval_pct` keys, the group's `score_by` column for `min_score_pct`)
+  and is measured against the best value in the group's eligible pool — the
+  models left after the exclude, cost, context and absolute-cap gates, so no
+  floor shapes the base. The gates are now independent: `min_gdpval` no
+  longer switches `min_gdpval_pct` off (it used to be an `else if`), so a
+  config that set both now applies both. A pool of fewer than 3 scored models
+  or a non-positive best value stands the pct gates down. They run in the
+  live and `/router` paths only; the persisted list applies none (a documented
+  departure from ADR-0010's parity, pinned by test). The base is taken over
+  the whole discovered pool on every path (live, `/router`), never over a
+  group's persisted `models` list, so both show the same threshold.
+  `detectGroup` and the generated fallback-group order read a pct floor as
+  the absolute floor it resolves to (a stood-down pct floor counts as none).
+  `/router` shows each
+  group's floors and caps and their form. The shipped config still uses
+  absolute floors; moving it to pct values waits for a measurement.
+
+- **The capability columns are read from the Artificial Analysis models page.**
+  The GDPval page no longer carries the fields they need. `briefcase` is
+  `aa-briefcase`; `reasoning` is the mean of the Intelligence Index, the
+  Omniscience index and HLE Diamond, as before; `coding` is the best
+  non-deprecated Intelligence-Index evaluation whose catalog knowledge is
+  `coding` (today Terminal-Bench 4.1, FrontierCode 2.0 and Terminal-Bench
+  science), replacing the old SciCode and Terminal-Bench fields. A model's
+  value is the maximum per column across its effort variants, and a 0 score counts as not measured.
+  No new request: the models leaderboard is already fetched by every scrape. The
+  GDPval-page capability extractor is removed; the GDPval scrape itself is
+  unchanged.
+  (`docs/plans/2026-12-21-capability-columns-from-models-page.md`)
+
 ### Fixed
 
+- **Dependabot #54 (critical vite dev-server RCE) is fixed in PR #250.**
+  The indirect, dev-only lock resolves vite `8.3.6 → 8.4.4` and Rolldown
+  `1.2.16 → 1.5.1`. No vite config or network-exposed dev server exists,
+  and neither vite nor Rolldown is bundled into `dist`.
+  `test/dependency-lock-security.test.ts` now pins every resolved vite to
+  >=8.3.7 (red against main's 8.3.6, green on this lock). The full audit
+  retains only the two moderate semver findings.
+
+- **Exact capability-profile matches no longer bypass exclusions or capture
+  bare-major refs.** The new capability-only stage could resolve an excluded
+  special-purpose ref through its capability profile, and an exact key such
+  as `glm-5` could capture a bare-major ref before the existing
+  same-major-newest fallback. The stage now applies only to non-excluded refs
+  with multi-part version tuples; exact measured score-key matches keep
+  priority.
+- **Explicit minor-version refs resolve through an exact capability-profile
+  match.** An exact normalized, multi-part version-tuple match over
+  capability-only keys now runs before fuzzy score-key matching, so an
+  explicitly versioned ref can use its own profile instead of inheriting an
+  older same-major score. Measured score-key matches keep priority,
+  exclusion-vetoed refs stay excluded, and bare-major or other single-number
+  refs keep the existing same-major-newest behavior.
+  (`docs/plans/2026-12-22-versioned-ref-slug-resolution.md`)
+- **`resolve_model_group` identifies the serving group after a fallback
+  cascade.** The tool output and `details` now distinguish the requested group
+  (`requestedGroup`) from the group that actually served the candidates
+  (`group`). The footer, `/router current`, `set_model_from_group` pinning and
+  decision-log behavior are unchanged.
+  (`docs/plans/2026-12-22-resolve-fallback-not-visible.md`)
+- **Capability columns are filled again: `design`, `planning` and
+  `code_complex` ranked on 47 frozen profiles.** AA moved the briefcase, coding
+  and reasoning fields off the GDPval page. The extractor returned 0 profiles
+  and the scan logged `No capability profiles extracted`; the columns had been
+  dead silently since 2026-10-04 as well. The score stores kept the 47 profiles
+  from before, so no newer model (for example Mistral 5 Flash and Nano) got a
+  column value. The columns are now read from the models page (see Changed),
+  and the drift alarm reports the next time a column stops being filled.
+  (`docs/plans/2026-12-21-capability-columns-from-models-page.md`)
 - **A scan no longer destroys the stored model scores.** The Artificial
   Analysis scrape replaced `gdpval_scores`, `capability_profiles` and
   `gdpval_provenance` with whatever the latest payload yielded; on 2026-12-21

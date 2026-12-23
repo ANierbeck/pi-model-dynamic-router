@@ -19,6 +19,7 @@ import {
   extractGdpvalScores,
   extractLeaderboardIdSlugs,
   formatJoinStats,
+  needsGdpvalScrape,
   SCRAPE_VERSION,
 } from '../src/scan-runner.js';
 import * as metricsModule from '../src/metrics.js';
@@ -118,8 +119,17 @@ describe('derived slugs are fill-if-absent', () => {
 });
 
 describe('scan(): the identity join in the runner', () => {
-  it('stamps SCRAPE_VERSION 5', () => {
-    expect(SCRAPE_VERSION).toBe(5);
+  it('stamps SCRAPE_VERSION 6 (the effort-level stores are new)', () => {
+    expect(SCRAPE_VERSION).toBe(6);
+  });
+
+  it('a cache stamped 5 (no level stores) scrapes once more; a stamped 6 does not', () => {
+    expect(needsGdpvalScrape({ gdpval_scraped: true, scrape_version: 5 } as Cache, false)).toBe(
+      true
+    );
+    expect(
+      needsGdpvalScrape({ gdpval_scraped: true, scrape_version: SCRAPE_VERSION } as Cache, false)
+    ).toBe(false);
   });
 
   it('fetches the leaderboard page once per scan and joins a row through the id map', async () => {

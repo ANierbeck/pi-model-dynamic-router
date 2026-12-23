@@ -25,7 +25,7 @@ import { splitRef, textOf } from './utils.ts';
 import type { ExtensionContext, ExtensionAPI } from '@earendil-works/pi-coding-agent';
 import { Type } from 'typebox';
 import * as fs from 'node:fs';
-import type { Config, Metrics } from './types.ts';
+import type { Config, GroupResolution, Metrics } from './types.ts';
 
 /**
  * Dependencies createTools reads from index.ts's extension closure. Exposed as
@@ -42,7 +42,7 @@ interface ToolDeps {
   /** Pins set during a turn, handed to the selection layer's next route(). */
   readonly pins: PinHandoff;
   readonly pi: ExtensionAPI;
-  readonly resolve: (name: string) => { selected: string; candidates: string[] } | null;
+  readonly resolve: (name: string) => GroupResolution | null;
 }
 
 /**
@@ -226,15 +226,26 @@ export function createTools(rt: ToolDeps): void {
         );
       const { provider, modelId } = splitRef(res.selected);
       const table = res.candidates.map((r, i) => rt.fmtModel(r, i, i === 0)).join('\n');
+      // The serving group can differ from the requested one when resolve()
+      // cascaded through fallback_groups (empty OR unhealthy primary);
+      // GroupResolution carries both. Name both when they differ; keep the
+      // old text byte-identical when they are equal.
+      const servingGroup = res.group ?? name,
+        requested = res.requestedGroup ?? name;
+      const head =
+        servingGroup === requested
+          ? `"${name}" (${rt.cfg.model_groups[name].method})`
+          : `"${requested}" (${rt.cfg.model_groups[requested].method}) — served by "${servingGroup}" (${rt.cfg.model_groups[servingGroup].method})`;
       return syncResult({
         content: [
           {
             type: 'text',
-            text: `"${name}" (${rt.cfg.model_groups[name].method}) → ${res.selected}\n\n${table}`,
+            text: `${head} → ${res.selected}\n\n${table}`,
           },
         ],
         details: {
-          group: name,
+          group: servingGroup,
+          requestedGroup: requested,
           selected: res.selected,
           provider,
           modelId,

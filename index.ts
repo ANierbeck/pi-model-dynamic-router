@@ -776,6 +776,9 @@ const defaultExport = function (pi: ExtensionAPI): void {
   });
 
   createCommands({
+    get LEADERBOARD_MODELS_URL() {
+      return LEADERBOARD_MODELS_URL;
+    },
     get served() {
       return servedGroups;
     },

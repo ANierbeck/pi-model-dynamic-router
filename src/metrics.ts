@@ -14,8 +14,14 @@
 //   Stage 1: LLM-assisted match (setLlmMatches, cached in
 //            cache.model_score_cache) — semantic fallback for vendor-
 //            prefixed / renamed ids the map doesn't cover yet.
-//   Stage 2: algorithmic fuzzy matcher (slug-matcher.ts matchSlug) — cheap,
-//            deterministic last resort.
+//   Stage 2a: exact normalized score-key match (matchSlugExact) — measured
+//             data keeps priority over any estimate.
+//   Stage 2b: strict exact capability-only match (matchSlugExactStrict) —
+//             normalized form AND multi-part raw number tuple, with variant
+//             veto and exclusion rules; wins over a fuzzy score-key match.
+//   Stage 2c: algorithmic fuzzy matcher (slug-matcher.ts matchSlug) — cheap,
+//             deterministic last resort.
+//   Stage 3: capability-only fuzzy fallback for models AA has not benchmarked.
 //
 // Q2: "what SCORE does that slug have?" — the `gdpval` map (lookupGdp)
 //   cfg.gdpval_builtin   (highest — our own curated overrides, e.g.
@@ -36,6 +42,9 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import YAML from 'yaml';
 import { errorLog } from './logger.ts';
+import { valueAtLevel } from './effort-level.ts';
+import { fitGdpEstimator, estimateGdp, type GdpEstimator } from './gdp-estimate.ts';
+import type { EffortLevel } from './effort-level.ts';
 import {
   CAPABILITY_COLUMNS,
   isCapabilityColumn,
@@ -48,7 +57,7 @@ import { norm, baseTokens, splitRef, textOf } from './utils.ts';
 import type { Api, Model } from '@earendil-works/pi-ai';
 import type { ModelRegistry } from '@earendil-works/pi-coding-agent';
 import { PROVIDER_MAP } from './providers.ts';
-import { matchSlug, variantVeto } from './slug-matcher.ts';
+import { matchSlug, matchSlugExact, matchSlugExactStrict, variantVeto } from './slug-matcher.ts';
 
 // ── Constants ────────────────────────────────────────────────────────────
 
@@ -263,7 +272,10 @@ export function setLlmMatches(matches: Record<string, string>): void {
  * Stage order (mirrors lookupGdp exactly):
  *   0. model-map.yaml explicit override (mapLookup)
  *   1. LLM-assisted match (in-memory + cached)
- *   2. algorithmic slug-matcher (fuzzy token-set)
+ *   2a. exact normalized score-key match (measured data keeps priority)
+ *   2b. strict exact capability-only match (normalized + raw tuple + veto)
+ *   2c. algorithmic slug-matcher (fuzzy token-set, then exclusion/null)
+ *   3. capability-only fuzzy fallback (models AA has not benchmarked)
  */
 // ── GDPval duplicate-spelling canonicalization (2026-09-20) ──────────
 
@@ -380,14 +392,56 @@ export function resolveSlug(ref: string): string | null | undefined {
   if (cached && typeof cached === 'string' && !variantVeto(ref, cached))
     return canon.get(cached) ?? cached;
 
-  // Stage 2: algorithmic slug-matcher (FALLBACK — only if LLM didn't match).
+  // Stage 2a-2c: algorithmic slug-matcher (FALLBACK — only if LLM didn't match).
   // Duplicate-spelling keys are collapsed to their canonical twin BEFORE
   // matching, so version-tuple comparison never sees a [53] digit-run that
   // would beat every real multi-part version.
   const slugKeys = [...new Set(Object.keys(scores).map((k) => canon.get(k) ?? k))];
+  const capOnly = capabilityOnlyKeys(scores);
+
+  // Stage 2a: exact score-key match — measured data must not be displaced
+  // by an estimate, so this keeps priority over everything below.
+  const exactScore = matchSlugExact(ref, slugKeys);
+  if (exactScore !== undefined) return canon.get(exactScore) ?? exactScore;
+
+  // Stage 2b: strict exact capability-only match — an unambiguous exact hit
+  // on a multi-part-version capability-profile key (normalized form AND raw
+  // number tuple, with variant veto and exclusion rules) wins over a FUZZY
+  // score-key match. Without this, openrouter/z-ai/glm-5.4 fuzzily resolved
+  // to measured score key glm-5-3 although capability_profiles carries the
+  // exact key glm-5-4. Single-number and excluded refs stay on the old path.
+  const exactCap = matchSlugExactStrict(ref, capOnly);
+  if (exactCap !== undefined) return exactCap;
+
+  // Stage 2c: fuzzy score-key match (rest of matchSlug: exclusion, fuzzy)
   const matched = matchSlug(ref, slugKeys);
-  if (matched === null || matched === undefined) return matched;
-  return canon.get(matched) ?? matched;
+  if (matched !== null && matched !== undefined) return canon.get(matched) ?? matched;
+  // Stage 3: a model AA has not benchmarked on GDPval-AA has no key in the
+  // score map, but the models page may carry its capability columns. Match the
+  // ref against those keys with the same matcher, so the GDPval estimate and
+  // the column lookups can find it. The decision stays the matcher's: a
+  // `null` (excluded by the matcher) is returned as is.
+  if (matched === null) return matched;
+  return capOnly.length > 0 ? matchSlug(ref, capOnly) : matched;
+}
+
+let capOnlyCache: { profiles: unknown; scores: unknown; size: number; keys: string[] } | null =
+  null;
+/** Capability-profile slugs that have no GDPval key (cached per store identity). */
+function capabilityOnlyKeys(scores: Record<string, number>): string[] {
+  if (
+    capOnlyCache?.profiles !== capabilityProfiles ||
+    capOnlyCache.scores !== scores ||
+    capOnlyCache.size !== Object.keys(scores).length
+  ) {
+    capOnlyCache = {
+      profiles: capabilityProfiles,
+      scores,
+      size: Object.keys(scores).length,
+      keys: Object.keys(capabilityProfiles).filter((k) => !Object.hasOwn(scores, k)),
+    };
+  }
+  return capOnlyCache.keys;
 }
 
 /**
@@ -405,13 +459,77 @@ export function getMatchedSlug(ref: string): string | null {
 export function lookupGdp(id: string): number | null {
   // Resolve the slug through the unified pipeline first.
   const slug = resolveSlug(id);
-  if (slug === null) return null; // explicitly excluded
-  if (slug === undefined) return null; // no match at any stage
+  if (!slug) return null; // explicitly excluded, or no match at any stage
+  return plainGdpOf(slug) ?? estimatedGdpOf(slug, null);
+}
 
+/**
+ * The MEASURED GDPval of a ref (AA's GDPval-AA row or a manual builtin), never
+ * the Briefcase estimate. For callers that ask "does AA rate this model?".
+ */
+export function lookupGdpMeasured(id: string): number | null {
+  const slug = resolveSlug(id);
+  if (!slug) return null;
+  return plainGdpOf(slug);
+}
+
+/** True when `lookupGdp(ref)` is the Briefcase estimate, not a measured value. */
+export function isGdpEstimated(ref: string): boolean {
+  const slug = resolveSlug(ref);
+  if (!slug) return false;
+  // The Ollama size heuristics are estimates too, whichever store holds them.
+  if (cache.gdpval_estimated?.includes(slug)) return plainGdpOf(slug) !== null;
+  return plainGdpOf(slug) === null && estimatedGdpOf(slug, null) !== null;
+}
+
+let gdpEstimator: {
+  gdpvalVersion: number;
+  profiles: unknown;
+  excluded: unknown;
+  fit: GdpEstimator | null;
+} | null = null;
+
+/** The fitted Briefcase -> GDPval line, or null when the data does not back one. */
+export function gdpEstimatorInfo(): GdpEstimator | null {
+  if (
+    gdpEstimator?.gdpvalVersion !== gdpvalVersion ||
+    gdpEstimator.profiles !== capabilityProfiles ||
+    gdpEstimator.excluded !== cache.gdpval_estimated
+  ) {
+    // Ollama estimates (cache.gdpval_estimated) are not measurements.
+    const estimated = new Set(cache.gdpval_estimated ?? []);
+    const measured: Record<string, number> = {};
+    for (const [slug, score] of Object.entries(gdpval)) {
+      if (!estimated.has(slug)) measured[slug] = score;
+    }
+    gdpEstimator = {
+      gdpvalVersion,
+      profiles: capabilityProfiles,
+      excluded: cache.gdpval_estimated,
+      fit: fitGdpEstimator(measured, capabilityProfiles),
+    };
+  }
+  return gdpEstimator.fit;
+}
+
+/** The estimate for a resolved slug at an effort level (null = plain Briefcase). */
+function estimatedGdpOf(slug: string, level: EffortLevel | null): number | null {
+  const fit = gdpEstimatorInfo();
+  if (!fit) return null;
+  const briefcase =
+    level === null
+      ? plainCapabilityOf(slug, 'briefcase')
+      : (valueAtLevel(capabilityLevels, slug, level, (p) => p.briefcase) ??
+        plainCapabilityOf(slug, 'briefcase'));
+  return briefcase === null ? null : estimateGdp(fit, briefcase);
+}
+
+/** The plain GDPval value of an already resolved slug: direct key, else token-set synonym. */
+function plainGdpOf(slug: string): number | null {
   if (lastIndexVersion !== gdpvalVersion) buildGdpvalIndex();
 
   // Direct slug → score (fast path)
-  const direct = gdpval[slug];
+  const direct = Object.hasOwn(gdpval, slug) ? gdpval[slug] : undefined;
   if (direct !== undefined) return direct;
 
   // Token-set fallback (slug may be a synonym whose score is stored under
@@ -576,6 +694,11 @@ export function setCache(newCache: Cache): void {
       )
     );
   }
+  // Per-effort-level values (ADR-0039): REPLACE when the cache carries the
+  // record, like the capability profiles above — a row the store dropped must
+  // not linger. A cache without the record leaves the mirror untouched.
+  if (cache.gdpval_levels) gdpvalLevels = { ...cache.gdpval_levels };
+  if (cache.capability_levels) capabilityLevels = { ...cache.capability_levels };
   // Task-0 identity audit (2026-10-12): per-slug provenance. REPLACE when
   // the cache carries the field (scan passes the applied store —
   // rows it dropped must not linger as stale audit data; Sourcery PR #66
@@ -610,6 +733,12 @@ export function setMetrics(newMetrics: Record<string, Metrics>): void {
 // is written to disk and survive partial cache writes.
 let capabilityProfiles: NonNullable<Cache['capability_profiles']> = {};
 
+// In-memory mirrors of cache.gdpval_levels / cache.capability_levels (ADR-0039):
+// the per-effort-level values, keyed `slug@level`. Only the level-aware lookups
+// read them, so the key iterations of the plain stores never see an @level key.
+let gdpvalLevels: Record<string, number> = {};
+let capabilityLevels: NonNullable<Cache['capability_levels']> = {};
+
 /**
  * Resolves a model ref to a capability column (AA-Briefcase Elo / coding
  * blend / reasoning blend) via the same slug pipeline as lookupGdp. Returns null when the
@@ -619,6 +748,10 @@ let capabilityProfiles: NonNullable<Cache['capability_profiles']> = {};
 export function lookupCapability(ref: string, column: CapabilityColumn): number | null {
   const slug = resolveSlug(ref);
   if (!slug) return null;
+  return plainCapabilityOf(slug, column);
+}
+
+function plainCapabilityOf(slug: string, column: CapabilityColumn): number | null {
   const profile = capabilityProfiles[slug];
   if (!profile) return null;
   const v = profile[column];
@@ -730,7 +863,9 @@ export function getM(ref: string): Metrics {
   if (metrics[ref]) {
     // gdpval is NOT cached — it can change as model-map / scraped scores
     // load. Always recompute it so the TUI reflects the current state.
-    metrics[ref].gdpval = lookupGdp(ref) ?? cfg.model_metrics?.[ref]?.gdpval ?? 50;
+    // Measured beats a configured value beats the Briefcase estimate (ADR-0041).
+    metrics[ref].gdpval =
+      lookupGdpMeasured(ref) ?? cfg.model_metrics?.[ref]?.gdpval ?? lookupGdp(ref) ?? 50;
 
     // Heal stale cost_per_m PLACEHOLDERS only: 'unknown' (written before the
     // registry was published, e.g. pi-claude) and 0 (scan placeholders for
@@ -760,7 +895,7 @@ export function getM(ref: string): Metrics {
   }
 
   return (metrics[ref] = {
-    gdpval: lookupGdp(ref) ?? cm.gdpval ?? 50,
+    gdpval: lookupGdpMeasured(ref) ?? cm.gdpval ?? lookupGdp(ref) ?? 50,
     throughput_tps: cm.throughput_tps ?? 100,
     avg_latency_ms: cm.avg_latency_ms ?? 1000,
     cost_per_m: costPerM,
@@ -1348,4 +1483,49 @@ export function getCacheUsageAll(
     r.cacheWrite += e.cacheWrite ?? 0;
   }
   return result;
+}
+
+/**
+ * GDPval at an effort level (ADR-0038, ADR-0039): the value of `level` from
+ * the level store, the nearest lower measured level when AA has no row for it,
+ * and the plain `lookupGdp` value for a family without level entries, for an
+ * unknown level (`null`), and for a slug the user pinned in `gdpval_builtin`
+ * (a manual override is authoritative; plan decision 1 of the builtin-scores
+ * plan flips that to "AA wins" when it lands — flip this guard with it).
+ *
+ * Limit: the level store is read under the RESOLVED slug only. A model whose
+ * plain score the token-set fallback finds under a synonym key keeps that
+ * plain (highest-variant) value; AA's own slugs are already canonical.
+ *
+ * A model the model map excludes (`null`) stays null at every level.
+ */
+export function lookupGdpAt(ref: string, level: EffortLevel | null): number | null {
+  const slug = resolveSlug(ref);
+  if (!slug) return null;
+  const plain = plainGdpOf(slug);
+  if (level === null) return plain ?? estimatedGdpOf(slug, null);
+  if (cfg.gdpval_builtin && Object.hasOwn(cfg.gdpval_builtin, slug)) return plain;
+  return (
+    valueAtLevel(gdpvalLevels, slug, level, (v: number) => v) ??
+    plain ??
+    estimatedGdpOf(slug, level)
+  );
+}
+
+/**
+ * A capability column at an effort level (ADR-0038, ADR-0039). Each column
+ * resolves on its own: the nearest lower measured level among the entries that
+ * carry THIS column, the plain `lookupCapability` value when none does. Same
+ * resolved-slug limit as lookupGdpAt.
+ */
+export function lookupCapabilityAt(
+  ref: string,
+  column: CapabilityColumn,
+  level: EffortLevel | null
+): number | null {
+  const slug = resolveSlug(ref);
+  if (!slug) return null;
+  const plain = plainCapabilityOf(slug, column);
+  if (level === null) return plain;
+  return valueAtLevel(capabilityLevels, slug, level, (p) => p[column]) ?? plain;
 }

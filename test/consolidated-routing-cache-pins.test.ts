@@ -802,6 +802,39 @@ describe('group-filter-parity', () => {
       }
     });
   });
+
+  describe('pct gates run only live (ADR-0040 Decision 5)', () => {
+    const PCT_GROUPS: Array<[string, Group]> = [
+      ['min_gdpval_pct 60', { method: 'best', min_gdpval_pct: 60 }],
+      ['max_gdpval_pct 70', { method: 'best', max_gdpval_pct: 70 }],
+      ['both', { method: 'best', min_gdpval_pct: 60, max_gdpval_pct: 80 }],
+    ];
+
+    it.each(PCT_GROUPS)('%s keeps every persist-eligible model in the snapshot', (_name, g) => {
+      const { staticFreeModelsLookup } = buildStaticFreeModelsLookup(cfg);
+      const meta = buildModelsWithMetadata(REFS, cfg, staticFreeModelsLookup, new Set());
+      const persist = filterModelsForGroup(meta, g, cfg)
+        .map((m) => m.ref)
+        .sort();
+      const live = applyGroupFilters(REFS, g, cfg).sort();
+      // The persisted list applies no pct gate: it is a superset of the live
+      // one, and never empties a group the live floor would cut down.
+      expect(persist.length).toBe(REFS.length);
+      expect(live.length).toBeLessThan(REFS.length);
+      expect(persist).toEqual(expect.arrayContaining(live));
+    });
+
+    it('the absolute keys still agree between the paths (ADR-0010 holds outside pct)', () => {
+      const g: Group = { method: 'best', min_gdpval: 500, max_gdpval: 700 };
+      const { staticFreeModelsLookup } = buildStaticFreeModelsLookup(cfg);
+      const meta = buildModelsWithMetadata(REFS, cfg, staticFreeModelsLookup, new Set());
+      expect(
+        filterModelsForGroup(meta, g, cfg)
+          .map((m) => m.ref)
+          .sort()
+      ).toEqual(applyGroupFilters(REFS, g, cfg).sort());
+    });
+  });
 });
 
 describe('max-cost-filter', () => {

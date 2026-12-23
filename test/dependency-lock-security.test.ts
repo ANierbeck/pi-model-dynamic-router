@@ -30,7 +30,7 @@ function resolvedVersions(name: string): string[] {
   return [...out];
 }
 
-describe('dependency lock security (Dependabot #42-#45, #48, #51)', () => {
+describe('dependency lock security (Dependabot #42-#45, #48, #51, #53, #54)', () => {
   it('resolves only patched fast-uri (>= 3.1.9)', () => {
     const versions = resolvedVersions('fast-uri');
     expect(versions.length, 'fast-uri must appear in the lockfile').toBeGreaterThan(0);
@@ -82,6 +82,22 @@ describe('dependency lock security (Dependabot #42-#45, #48, #51)', () => {
       expect(
         compareVersions(v, '11.0.7'),
         `minimatch ${v} is below the patched 11.0.7 (the package.json override floor was lowered or dropped?)`
+      ).toBeGreaterThanOrEqual(0);
+    }
+  });
+
+  // Dependabot #54 (vite >= 8.3.0, < 8.3.7, network-exposed dev-server RCE).
+  // Dev-only via vitest/@vitest/mocker; no vite config or exposed dev server
+  // exists and vite/rolldown are absent from dist. The advisory floor is
+  // 8.3.7; this lock resolves 8.4.4. Red evidence: origin/main with 8.3.6
+  // fails this assertion; the fixed lock passes all five pins.
+  it('resolves only patched vite (>= 8.3.7)', () => {
+    const versions = resolvedVersions('vite');
+    expect(versions.length, 'vite must appear in the lockfile').toBeGreaterThan(0);
+    for (const v of versions) {
+      expect(
+        compareVersions(v, '8.3.7'),
+        `vite ${v} is below the patched 8.3.7`
       ).toBeGreaterThanOrEqual(0);
     }
   });
