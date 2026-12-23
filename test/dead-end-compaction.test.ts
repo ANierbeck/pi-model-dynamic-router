@@ -77,23 +77,35 @@ describe('dead-end walk: ask Pi to compact when that opens a skipped candidate',
     expect(isContextOverflow(error, 400_000)).toBe(true);
   }, 30_000);
 
-  it('a skipped window at the floor still asks for compaction', async () => {
-    const { error } = await deadEnd(CONFIG, [
-      sized('small-a', 'small-1', 32_768),
-      sized('big-provider', 'big-1', 400_000),
-    ]);
+  // The floor is what compaction can reach: Pi's kept history (24,000 tokens
+  // here) plus the system prompt and tools, which compaction does not shrink.
+  const skipped = (contextWindow: number, context: any = BIG_TURN) =>
+    deadEnd(
+      CONFIG,
+      [sized('small-a', 'small-1', contextWindow), sized('big-provider', 'big-1', 400_000)],
+      context
+    );
+
+  it('a skipped window that just holds a compacted session asks for compaction', async () => {
+    const { error } = await skipped(30_144);
 
     expect(isContextOverflow(error, 400_000)).toBe(true);
   }, 30_000);
 
-  it('a skipped window below the floor neither asks nor claims to', async () => {
-    const { error, text } = await deadEnd(CONFIG, [
-      sized('small-a', 'small-1', 32_767),
-      sized('big-provider', 'big-1', 400_000),
-    ]);
+  it('a skipped window too small for a compacted session neither asks nor claims to', async () => {
+    const { error, text } = await skipped(30_143);
 
     expect(error.errorMessage).toBe('[router] All 2 candidate(s) failed.');
     expect(text).not.toContain(HINT);
+  }, 30_000);
+
+  it('counts the system prompt, which compaction does not shrink', async () => {
+    const plain = await skipped(40_000);
+    const prompted = await skipped(40_000, { ...BIG_TURN, systemPrompt: 'x '.repeat(40_000) });
+
+    expect(isContextOverflow(plain.error, 400_000)).toBe(true);
+    expect(isContextOverflow(prompted.error, 400_000)).toBe(false);
+    expect(prompted.text).not.toContain(HINT);
   }, 30_000);
 
   it('an ordinary failure without a window skip stays an ordinary failure', async () => {

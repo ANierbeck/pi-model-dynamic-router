@@ -29,15 +29,18 @@ At the dead end, `errorMessage` starts with `prompt is too long: …` when
 compaction can unlock something:
 
 - some candidate anywhere in the walk, cascade included, was skipped **only**
-  for its context window and that window is at least
-  `MIN_COMPACTION_TARGET_WINDOW` (32,768 tokens: room for Pi's kept recent
-  messages, the system prompt, tools and a minimal answer), or
-- a provider failure text of the final group matches the overflow patterns.
+  for its context window and that window can hold a compacted session: system
+  prompt, tool schemas, `COMPACTED_HISTORY_TOKENS` (24,000: Pi's kept recent
+  messages plus the summary) and a minimal answer, or
+- a provider anywhere in the walk rejected the prompt as too large or reported
+  a failure text matching the overflow patterns.
 
 The "Pi should compact and retry" line appears exactly when `errorMessage`
-carries that prefix. The router's own skip lines no longer count as overflow
-text (they contain "context window" and so matched by accident). The
-all-candidates-skipped short-circuit is unchanged.
+carries that prefix. Lines the router composes itself are not scanned: the
+window skip and a quoted repetition loop both say "context window". A provider
+detail that reads like a rate limit is not quoted into the overflow message,
+because Pi would then dismiss it. The all-candidates-skipped short-circuit is
+unchanged.
 
 The walk evidence is kept per proxy stream, which every recursion shares.
 
@@ -47,6 +50,8 @@ Steps:
       skip in an earlier cascade group, hint line versus `errorMessage`.
 - [x] Implement in `src/stream-orchestrator.ts`, constant in
       `src/context-budget.ts`.
+- [x] Review round: provider overflows survive the recursions, window floor
+      derived from the actual prompt.
 - [ ] Gates, review, PR.
 
 ## Decisions taken
@@ -55,8 +60,8 @@ Steps:
   turn is dead at that point; compaction opens the skipped candidate. The cost
   is that a transient outage of a larger model can compact a session earlier
   than strictly needed.
-- A skipped window below the floor does not ask for compaction: the context
-  would not fit after compacting either.
+- A skipped window that cannot hold a compacted session does not ask for
+  compaction. The 24,000 tokens assume Pi's default `keepRecentTokens`.
 
 ## Open decisions
 

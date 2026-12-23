@@ -137,7 +137,7 @@ import {
 import { isOllamaAvailable } from './ollama-utils.ts';
 import {
   estimateInputTokens,
-  MIN_COMPACTION_TARGET_WINDOW,
+  COMPACTED_HISTORY_TOKENS,
   planOutputBudget,
 } from './context-budget.ts';
 import { appendRawLog, routerLog, warnLog, errorLog } from './logger.ts';
@@ -387,12 +387,17 @@ function recordServedRef(ctx: StreamOrchestratorContext, ref: string, groupName?
   ctx.selectionBatch.commit();
 }
 
+/** Pi's isContextOverflow rejects a message that also reads like a rate limit. */
+const quotable = (detail: string | undefined): boolean =>
+  !!detail && !/rate limit|too many requests/i.test(detail);
+
 export class StreamOrchestrator {
   constructor(public ctx: StreamOrchestratorContext) {}
 
   /**
-   * Requests whose walk skipped a candidate that compacting would open. Keyed by
-   * the proxy stream, which the fallback and larger-model recursions share.
+   * Requests whose walk saw something compacting would fix: a window skip it
+   * would open, or an overflow a provider reported. Keyed by the proxy stream,
+   * which the fallback and larger-model recursions share.
    */
   private readonly compactionUnlocks = new WeakSet<AssistantMessageEventStream>();
 
@@ -1192,9 +1197,31 @@ export class StreamOrchestrator {
     }
 
     const allErrors: { ref: string; message: string }[] = [];
-    const pushError = (ref: string, message: string): void => {
+    // A line the router composed: never scanned for overflow wording (the
+    // window skip and a quoted repetition loop both say "context window").
+    const pushRouterLine = (ref: string, message: string): void => {
       allErrors.push({ ref, message });
     };
+    // A failure as the provider reported it, directly or as the walk's
+    // 'context_overflow' reason.
+    const pushError = (ref: string, message: string): void => {
+      pushRouterLine(ref, message);
+      if (
+        message.endsWith('context_overflow') ||
+        isOverflowErrorText(message) ||
+        isOverflowDeltaText(message)
+      )
+        this.compactionUnlocks.add(proxy);
+    };
+    // What compaction cannot shrink: system prompt and tool schemas.
+    const fitsAfterCompaction = (windowTokens: number | null): boolean =>
+      planOutputBudget({
+        windowTokens,
+        inputTokens:
+          estimateInputTokens({ ...context, messages: [] }, context.tools) +
+          COMPACTED_HISTORY_TOKENS,
+        requestedOutput: undefined,
+      }).kind !== 'skip';
 
     let contextOverflowSkips = 0;
     // I4: whether this turn carries tools decides if printed tool-call markup
@@ -1245,7 +1272,7 @@ export class StreamOrchestrator {
     for (let i = 0; i < candidates.length; i++) {
       const ref = candidates[i];
       if (ctx.isLimited(ref)) {
-        pushError(ref, `skipped, still in cooldown (${ctx.router.limitSecs(ref)}s remaining)`);
+        pushRouterLine(ref, `skipped, still in cooldown (${ctx.router.limitSecs(ref)}s remaining)`);
         continue;
       }
       // Pre-flight breaker skip (plan Phase 2, generalized from the
@@ -1263,7 +1290,7 @@ export class StreamOrchestrator {
           resolveBreakerTuning(ctx.cfg.provider_breaker)
         );
         const secsLeft = st.until ? Math.max(0, Math.ceil((st.until - Date.now()) / 1000)) : 0;
-        pushError(ref, `skipped, provider breaker open (${secsLeft}s remaining)`);
+        pushRouterLine(ref, `skipped, provider breaker open (${secsLeft}s remaining)`);
         ctx.noteBreakerSkip(ref);
         continue;
       }
@@ -1274,7 +1301,7 @@ export class StreamOrchestrator {
       // probe results are TTL-cached in ollama-utils, so a down daemon costs
       // at most one real probe per TTL window, not one per candidate.
       if (ref.startsWith('ollama/') && !(await isOllamaAvailable())) {
-        pushError(ref, 'skipped, ollama daemon unavailable (availability probe)');
+        pushRouterLine(ref, 'skipped, ollama daemon unavailable (availability probe)');
         continue;
       }
       const ctxWindow = ctx.getModelContextWindow(ref);
@@ -1284,12 +1311,12 @@ export class StreamOrchestrator {
         requestedOutput: undefined,
       });
       if (preflight.kind === 'skip') {
-        pushError(
+        pushRouterLine(
           ref,
           `skipped, context window ${ctxWindow} < ${preflight.neededTokens} tokens needed`
         );
         contextOverflowSkips++;
-        if ((ctxWindow ?? 0) >= MIN_COMPACTION_TARGET_WINDOW) this.compactionUnlocks.add(proxy);
+        if (fitsAfterCompaction(ctxWindow)) this.compactionUnlocks.add(proxy);
         continue;
       }
       const attempt = openCandidateAttempt(options);
@@ -1339,7 +1366,7 @@ export class StreamOrchestrator {
           // in tryStream) still counts as a failure: a walk of only such
           // skips otherwise ends with no terminal event (review of PR #238).
           const why = ctx.skipReasons.get(ref);
-          pushError(ref, why ?? 'skipped by tryStream (no reason recorded)');
+          pushRouterLine(ref, why ?? 'skipped by tryStream (no reason recorded)');
           ctx.recordStreamFailure(ref, 'provider_error', undefined, why ? String(why) : undefined);
         }
         continue;
@@ -1522,6 +1549,8 @@ export class StreamOrchestrator {
 
           // Try larger-context models first before giving up.
           if (largerCandidates.length > 0) {
+            // They may fail for other reasons; the dead end still has to know.
+            this.compactionUnlocks.add(proxy);
             // Record the overflow as a soft failure so cooldown excludes this
             // model from the retry pass — guarding against unbounded recursion
             // when the error text is unparseable (errInfo === null) and the
@@ -1562,7 +1591,7 @@ export class StreamOrchestrator {
           pushStreamError(
             proxy,
             `[router] ${ref} rejected the prompt as too large for its context window — triggering compaction.`,
-            result.detail
+            quotable(result.detail)
               ? `prompt is too long: ${result.detail}`
               : `prompt is too long: ${contextTokens} tokens exceeds the maximum context length of available models`,
             sourceModel
@@ -1570,7 +1599,7 @@ export class StreamOrchestrator {
           return;
         }
         if (result.reason === 'repetition_loop') {
-          pushError(ref, `repetition_loop (${result.detail ?? 'stuck repeating output'})`);
+          pushRouterLine(ref, `repetition_loop (${result.detail ?? 'stuck repeating output'})`);
           ctx.recordStreamFailure(ref, 'repetition_loop', undefined, result.detail);
           const nextRef = nextAttemptableRef(i + 1);
           const suffix = nextRef ? `, trying ${nextRef} …` : '';
@@ -1932,7 +1961,7 @@ export class StreamOrchestrator {
               pushStreamError(
                 proxy,
                 `[router] ${bestRef} rejected the prompt as too large for its context window — triggering compaction.`,
-                result.detail
+                quotable(result.detail)
                   ? `prompt is too long: ${result.detail}`
                   : `prompt is too long: ${contextTokens} tokens exceeds the maximum context length`,
                 sourceModel
@@ -1987,16 +2016,8 @@ export class StreamOrchestrator {
     if (allErrors.length > 0) {
       const failureLines = allErrors.map(({ ref, message }) => `  • ${ref}: ${message}`).join('\n');
       // Pi decides on auto-compaction from errorMessage alone, so the hint and
-      // the `prompt is too long` prefix come from one verdict. The router's own
-      // skip lines are left out of the text scan: the window skip names a
-      // "context window" whether or not compacting would help.
-      const compactionHelps =
-        this.compactionUnlocks.has(proxy) ||
-        allErrors.some(
-          ({ message }) =>
-            !message.startsWith('skipped, ') &&
-            (isOverflowErrorText(message) || isOverflowDeltaText(message))
-        );
+      // the `prompt is too long` prefix come from one verdict.
+      const compactionHelps = this.compactionUnlocks.has(proxy);
       const overflowLine = compactionHelps
         ? '\n(Detected overflow in stream — Pi should compact and retry.)'
         : '';

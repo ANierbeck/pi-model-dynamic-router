@@ -112,6 +112,53 @@ describe('the aggregate error of an exhausted walk', () => {
     const err: any = events.find((e: any) => e.type === 'error');
     expect(isContextOverflow(err.error, 400_000)).toBe(true);
   });
+
+  const exhausted = async (results: unknown[], candidates = ['prov/a', 'prov/b']) => {
+    let n = 0;
+    const world = walkStubWorld({
+      consume: () => results[Math.min(n++, results.length - 1)],
+      ctxOverrides: { getRateLimitWaitMaxMs: () => 60_000 },
+    });
+    const { events } = await world.run(candidates, undefined, { groupName: 'standard' });
+    const err: any = events.find((e: any) => e.type === 'error');
+    return { asksForCompaction: isContextOverflow(err.error, 400_000), text: errorText(events) };
+  };
+  const failed = { ok: false, reason: 'provider_error', detail: '500' };
+
+  it('remembers a provider overflow rejection when the larger models fail too', async () => {
+    const { asksForCompaction } = await exhausted([
+      { ok: false, reason: 'context_overflow' },
+      failed,
+    ]);
+    expect(asksForCompaction).toBe(true);
+  });
+
+  it('remembers an overflow from the retry after a rate-limit wait', async () => {
+    const { asksForCompaction } = await exhausted(
+      [
+        { ok: false, reason: 'rate_limit_exceeded', resetAtMs: Date.now() + 10 },
+        { ok: false, reason: 'context_overflow' },
+      ],
+      ['prov/a']
+    );
+    expect(asksForCompaction).toBe(true);
+  }, 15_000);
+
+  it("does not read the model's own looping prose as an overflow", async () => {
+    const { asksForCompaction, text } = await exhausted([
+      { ok: false, reason: 'repetition_loop', detail: 'the context window is' },
+    ]);
+    expect(asksForCompaction).toBe(false);
+    expect(text).not.toContain('Pi should compact');
+  });
+
+  it('keeps a provider detail Pi would dismiss out of the overflow message', async () => {
+    const { asksForCompaction } = await exhausted(
+      [{ ok: false, reason: 'context_overflow', detail: 'maximum context length hit, rate limit' }],
+      ['prov/a']
+    );
+    expect(asksForCompaction).toBe(true);
+  });
 });
 
 describe('extractPreviousUserMessage', () => {

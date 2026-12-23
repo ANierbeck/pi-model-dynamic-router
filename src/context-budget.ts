@@ -19,11 +19,11 @@
 export const MIN_OUTPUT_TOKENS = 4096;
 
 /**
- * Smallest window a compacted session can be expected to fit: Pi's kept recent
- * messages, the system prompt, the tools and a minimal answer. A candidate
- * skipped with a smaller window is no reason to ask Pi to compact.
+ * History a compacted session still carries: Pi's kept recent messages (20,000
+ * tokens by default) plus the summary. A candidate that cannot hold this next
+ * to the system prompt and tools is no reason to ask Pi to compact.
  */
-export const MIN_COMPACTION_TARGET_WINDOW = 32_768;
+export const COMPACTED_HISTORY_TOKENS = 24_000;
 
 /** Safety margin: absolute floor, or 5 % of the window (token estimates are rough). */
 export function safetyTokens(windowTokens: number): number {
