@@ -95,6 +95,14 @@
 
 ### Fixed
 
+- **Dependabot #54 (critical vite dev-server RCE) is fixed in PR #250.**
+  The indirect, dev-only lock resolves vite `8.3.6 → 8.4.4` and Rolldown
+  `1.2.16 → 1.5.1`. No vite config or network-exposed dev server exists,
+  and neither vite nor Rolldown is bundled into `dist`.
+  `test/dependency-lock-security.test.ts` now pins every resolved vite to
+  >=8.3.7 (red against main's 8.3.6, green on this lock). The full audit
+  retains only the two moderate semver findings.
+
 - **Exact capability-profile matches no longer bypass exclusions or capture
   bare-major refs.** The new capability-only stage could resolve an excluded
   special-purpose ref through its capability profile, and an exact key such

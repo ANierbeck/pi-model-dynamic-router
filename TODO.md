@@ -4,9 +4,8 @@
 > GitHub Release v2.0.0, npm publish, npm `latest` = 2.0.0). Items closed in v1.6.1
 > or earlier are removed from this file;
 > their history lives in `CHANGELOG.md` and git.
-> **Last Updated**: 2026-12-23 (Dependabot: 1 open alert, checked live
-> 2026-12-23; alert #54 triaged below; npm audit: 3 dev findings / 0 runtime,
-> triaged below).
+> **Last Updated**: 2026-12-23 (Dependabot #54 fixed by PR #250; npm audit
+> on the fix branch: 2 dev findings / 0 runtime, triaged below).
 > Plan status is owned by the plan index, `docs/plans/README.md`; this file names the tasks and points to the plans, it does not repeat their status.
 
 ## 📌 **IMPORTANT RULES**
@@ -568,14 +567,16 @@ clean; the Dependabot alerts auto-close.
   `test/dependency-lock-security.test.ts` (floor 11.0.7).
 - `vite` (Dependabot alert #54, critical, CVE-2026-140097 /
   GHSA-p4f5-76q4-ffq7, network-exposed dev-server RCE, installed 8.3.6) —
-  **NOT REACHABLE, OPEN (triaged 2026-12-22)**. Dev-only and transitive via
-  vitest 5.1.0 / @vitest/mocker; zero vite markers in the shipped dist
-  bundles, and no vite config, dev server, `--host`, or `server.host` exists,
-  so the advisory precondition is absent. The in-range lock refresh to 8.3.7
-  satisfies both consumer peer ranges and is the next fix path, but it needs
-  its own dependency round with tsc, the suite, unchanged coverage
-  thresholds, and build (section 10); it is deliberately not mixed into
-  routing PR #260.
+  **FIXED 2026-12-23 in PR #250** (lock refresh to 8.4.4; Rolldown
+  1.2.16 -> 1.5.1 and related dev/peer packages). Reach was nil: dev-only
+  and transitive via vitest 5.1.0 / @vitest/mocker, zero vite/rolldown
+  markers in the shipped dist bundles, and no vite config, dev server,
+  `--host`, or `server.host`, so the advisory precondition is absent. The
+  advisory floor >=8.3.7 is pinned by `test/dependency-lock-security.test.ts`
+  (red on main with 8.3.6, green on this lock). tsc, lint, format, 4337
+  passed / 3 skipped, unchanged coverage thresholds, build and the
+  production audit are green; the full audit retains only the two semver
+  findings below.
 - `semver` (2 moderate, GHSA-rfgr-cjwv-66j6, ReDoS in range parsing,
   vulnerable >=7.0.0 <7.8.6, installed 7.8.5, patched in 7.8.6) —
   **NOT REACHABLE, BLOCKED on the host pin (triaged 2026-12-22)**. One
@@ -587,7 +588,7 @@ clean; the Dependabot alerts auto-close.
   typescript-estree) allow 7.8.6, but no in-range lock refresh clears the
   finding while the host exact-pins 7.8.5 (a refresh would only nest the
   vulnerable copy under the host). Latest host 1.11.0 still pins
-  `semver: 7.8.5` (`npm view`), so the planned 1.11.0 alignment does not fix
+  `semver: 7.8.5` (`npm view`), so the merged 1.11.0 alignment did not fix
   this. Next fix path (section 10): owner decision between an `overrides`
   round forcing semver 7.8.6 into the host tree (no npm-shrinkwrap.json since
   host 1.0.4; precedent: the minimatch override) with the full verification
