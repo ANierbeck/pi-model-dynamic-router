@@ -10,7 +10,7 @@ vi.mock('../src/logger.ts', async (orig) => {
 });
 import { useConfigLayers } from './helpers/config-layer.ts';
 
-const { loadWithProjectLayer, warnings } = useConfigLayers('pct-validation');
+const { loadWithProjectLayer, loadWithGlobalLayer, warnings } = useConfigLayers('pct-validation');
 
 describe('pct keys of a group override', () => {
   it.each(['min_gdpval_pct', 'max_gdpval_pct', 'min_score_pct'])(
@@ -26,6 +26,21 @@ describe('pct keys of a group override', () => {
       }
     }
   );
+
+  it('reads a quoted number as that number, as 2.0.2 did', () => {
+    const { config } = loadWithProjectLayer({
+      model_groups: { standard: { min_gdpval_pct: '75' } },
+    });
+    expect(config.model_groups.standard.min_gdpval_pct).toBe(75);
+  });
+
+  it('keeps the lower layer value when a higher layer is unusable', () => {
+    loadWithGlobalLayer({ model_groups: { standard: { min_gdpval_pct: 70 } } });
+    const { config } = loadWithProjectLayer({
+      model_groups: { standard: { min_gdpval_pct: 'high' } },
+    });
+    expect(config.model_groups.standard.min_gdpval_pct).toBe(70);
+  });
 
   it('keeps usable values and the 0 that switches a gate off', () => {
     const { config } = loadWithProjectLayer({

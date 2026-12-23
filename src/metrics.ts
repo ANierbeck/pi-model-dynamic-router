@@ -381,7 +381,9 @@ export function resolveSlug(ref: string): string | null | undefined {
   // guess stays — it is then the only source of a GDPval score.
   const exactProfile = matchSlugExactStrict(ref, capOnly);
   const ownProfile =
-    exactProfile !== undefined && plainCapabilityOf(exactProfile, 'briefcase') !== null;
+    exactProfile !== undefined &&
+    plainCapabilityOf(exactProfile, 'briefcase') !== null &&
+    gdpEstimatorInfo() !== null;
 
   // Stage 1: LLM-assisted match (semantically understands versions)
   // The LLM can distinguish glm-5-2 from glm-5-3, and knows that

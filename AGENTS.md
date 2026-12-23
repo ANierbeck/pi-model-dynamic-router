@@ -137,7 +137,7 @@
   + the semver GHSA-rfgr-cjwv-66j6 override and security-floor pin (4338 passing / 3 skipped)
   + a dead-end walk that compaction would fix now asks Pi to compact
   incl. its review round (4352 passing / 3 skipped)
-  + the 2.1.0 pre-release review fixes (4361 passing / 3 skipped);
+  + the 2.1.0 pre-release review fixes (4364 passing / 3 skipped);
   do not lower the
   bar to a count).
   Don't lower the `coverage.thresholds` in `vitest.config.ts` to unblock a

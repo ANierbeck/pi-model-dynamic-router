@@ -95,6 +95,7 @@ export function loadLayeredConfig(
   const globalOverride = tryReadPartial(globalOverridePath, log);
   if (globalOverride) {
     validateRemovedGroups(globalOverride, globalOverridePath);
+    validateGroupPercentages(globalOverride, globalOverridePath);
     migrateClassifierLayer(globalOverride, globalOverridePath);
     validateRenamedTopLevelKeys(globalOverride, globalOverridePath);
     warnUnknownKeys(globalOverride, globalOverridePath);
@@ -109,6 +110,7 @@ export function loadLayeredConfig(
   const projectOverride = tryReadPartial(projectOverridePath, log);
   if (projectOverride) {
     validateRemovedGroups(projectOverride, projectOverridePath);
+    validateGroupPercentages(projectOverride, projectOverridePath);
     migrateClassifierLayer(projectOverride, projectOverridePath);
     validateRenamedTopLevelKeys(projectOverride, projectOverridePath);
     warnUnknownKeys(projectOverride, projectOverridePath);
@@ -120,7 +122,6 @@ export function loadLayeredConfig(
 
   validateCategoryGroups(config);
   validateClassifierLaya(config);
-  validateGroupPercentages(config);
 
   return { config, sources };
 }
@@ -129,17 +130,22 @@ const PCT_KEYS = ['min_gdpval_pct', 'max_gdpval_pct', 'min_score_pct'] as const;
 
 /**
  * The pool-relative floors and caps (ADR-0040) are percentages. Anything but a
- * number in [0, 100] would empty the group through a NaN or impossible
- * threshold, so it is dropped. Warn, never throw.
+ * number from 0 to 100 would empty the group through a NaN or impossible
+ * threshold, so it is dropped from its layer — a lower layer's value stays. A
+ * quoted number is read as that number. Warn, never throw.
  */
-function validateGroupPercentages(config: Config): void {
-  for (const [name, g] of Object.entries(config.model_groups ?? {})) {
+function validateGroupPercentages(layer: Partial<Config>, source: string): void {
+  for (const [name, g] of Object.entries(layer.model_groups ?? {})) {
     for (const key of PCT_KEYS) {
-      const value: unknown = g?.[key];
-      if (value === undefined) continue;
-      if (typeof value === 'number' && value >= 0 && value <= 100) continue;
+      const raw: unknown = g?.[key];
+      if (raw === undefined) continue;
+      const value = typeof raw === 'string' && raw.trim() !== '' ? Number(raw) : raw;
+      if (typeof value === 'number' && value >= 0 && value <= 100) {
+        g[key] = value;
+        continue;
+      }
       warnLog(
-        `[router] model_groups.${name}.${key}: ${JSON.stringify(value)} is not a number from 0 to 100 — ignored`
+        `[router] ${source} model_groups.${name}.${key}: ${JSON.stringify(raw)} is not a number from 0 to 100 — ignored`
       );
       delete g[key];
     }

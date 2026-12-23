@@ -9,10 +9,13 @@ import { freshCapabilityFilters } from './helpers/capability-filters.ts';
 
 const N = 30;
 /** 30 slugs on gdpval = 200 + 0.9 x briefcase. */
-function measured(): { builtin: Record<string, number>; profiles: Record<string, any> } {
+function measured(n: number = N): {
+  builtin: Record<string, number>;
+  profiles: Record<string, any>;
+} {
   const builtin: Record<string, number> = {};
   const profiles: Record<string, any> = {};
-  for (let i = 0; i < N; i++) {
+  for (let i = 0; i < n; i++) {
     const b = 800 + i * 40;
     builtin[`m${i}`] = 200 + 0.9 * b;
     profiles[`m${i}`] = { briefcase: b };
@@ -22,9 +25,14 @@ function measured(): { builtin: Record<string, number>; profiles: Record<string,
 
 async function world(
   extraProfiles: Record<string, any> = {},
-  opts: { builtin?: Record<string, number>; levels?: Record<string, any>; cfg?: any } = {}
+  opts: {
+    builtin?: Record<string, number>;
+    levels?: Record<string, any>;
+    cfg?: any;
+    pairs?: number;
+  } = {}
 ) {
-  const m = measured();
+  const m = measured(opts.pairs);
   const profiles = { ...m.profiles, ...extraProfiles };
   const fx = await freshCapabilityFilters(
     profiles,
@@ -60,6 +68,13 @@ describe('lookupGdp with the Briefcase estimate', () => {
 
   it('keeps the guessed match when the own profile cannot be estimated', async () => {
     const { metrics } = await world({ 'newbie-5-4': { reasoning: 40 } });
+    metrics.setLlmMatches({ 'acme/newbie-5.4': 'm3' });
+
+    expect(metrics.lookupGdp('acme/newbie-5.4')).toBeCloseTo(200 + 0.9 * 920, 3);
+  });
+
+  it('keeps the guessed match when too few pairs back an estimate', async () => {
+    const { metrics } = await world({ 'newbie-5-4': { briefcase: 1500 } }, { pairs: 10 });
     metrics.setLlmMatches({ 'acme/newbie-5.4': 'm3' });
 
     expect(metrics.lookupGdp('acme/newbie-5.4')).toBeCloseTo(200 + 0.9 * 920, 3);
