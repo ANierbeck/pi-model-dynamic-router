@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [2.1.0] — 2026-12-23 — Estimated GDPval scores, pool-relative floors and caps, scans that no longer destroy scores
+
 **After upgrading, run `/router scan` once.** It rebuilds the saved group lists,
 which otherwise keep the old membership until the model cache expires.
 
@@ -85,6 +87,7 @@ which otherwise keep the old membership until the model cache expires.
   `/router` shows each
   group's floors and caps and their form. The shipped config still uses
   absolute floors; moving it to pct values waits for a measurement.
+  A pct value that is not a number from 0 to 100 is ignored with a warning.
 
 - **The capability columns are read from the Artificial Analysis models page.**
   The GDPval page no longer carries the fields they need. `briefcase` is
