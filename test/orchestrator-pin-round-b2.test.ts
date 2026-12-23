@@ -159,6 +159,65 @@ describe('the aggregate error of an exhausted walk', () => {
     );
     expect(asksForCompaction).toBe(true);
   });
+
+  const asks = async (world: ReturnType<typeof walkStubWorld>) => {
+    const { events } = await world.run(['prov/a'], undefined, { groupName: 'standard' });
+    const err: any = events.find((e: any) => e.type === 'error');
+    return isContextOverflow(err.error, 400_000);
+  };
+  const overflow = { ok: false, reason: 'context_overflow', detail: 'context window, rate limit' };
+
+  it('reads the overflow wording of a stream that threw', async () => {
+    const threw = { ok: false, reason: 'stream_threw', detail: 'maximum context length hit' };
+    expect(await asks(walkStubWorld({ results: { '*': threw } }))).toBe(true);
+  });
+
+  it('a window skip inside tryStream asks for compaction when the window could hold it', async () => {
+    const skippedAt = (window: number) =>
+      walkStubWorld({
+        ctxOverrides: {
+          tryStream: async () => null,
+          skipReasons: new Map([['prov/a', `context window ${window} < 500000 tokens needed`]]),
+        },
+      });
+    expect(await asks(skippedAt(400_000))).toBe(true);
+    expect(await asks(skippedAt(8_000))).toBe(false);
+  });
+
+  it('the forced breaker probe remembers its overflow', async () => {
+    const world = walkStubWorld({
+      results: { '*': { ok: false, reason: 'context_overflow' } },
+      breakerOpen: ['prov/a'],
+      ctxOverrides: {
+        cache: {
+          provider_breaker: {
+            prov: { open_until: Date.now() + 60_000, trip_count: 1, evidence: [] },
+          },
+        },
+        router: { setCurModel: () => {}, limitSecs: () => 0 },
+      },
+    });
+    expect(await asks(world)).toBe(true);
+    expect(world.attempts.map((a) => a.ref)).toEqual(['prov/a']);
+  });
+
+  it('the cooldown collapse keeps a rate-limit detail out of its overflow message', async () => {
+    let cooling = false;
+    let n = 0;
+    const world = walkStubWorld({
+      consume: () => (n++ === 0 ? failed : overflow),
+      ctxOverrides: {
+        isLimited: () => cooling,
+        recordStreamFailure: () => {
+          cooling = true;
+          return { hardLimited: false };
+        },
+        router: { setCurModel: () => {}, limitSecs: () => 100 },
+      },
+    });
+    expect(await asks(world)).toBe(true);
+    expect(world.attempts).toHaveLength(2);
+  });
 });
 
 describe('extractPreviousUserMessage', () => {

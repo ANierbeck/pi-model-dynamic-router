@@ -1203,13 +1203,13 @@ export class StreamOrchestrator {
       allErrors.push({ ref, message });
     };
     // A failure as the provider reported it, directly or as the walk's
-    // 'context_overflow' reason.
-    const pushError = (ref: string, message: string): void => {
+    // 'context_overflow' reason. A thrown stream's wording only reaches the
+    // detail, which is scanned but not displayed.
+    const pushError = (ref: string, message: string, detail = ''): void => {
       pushRouterLine(ref, message);
       if (
         message.endsWith('context_overflow') ||
-        isOverflowErrorText(message) ||
-        isOverflowDeltaText(message)
+        [message, detail].some((t) => isOverflowErrorText(t) || isOverflowDeltaText(t))
       )
         this.compactionUnlocks.add(proxy);
     };
@@ -1367,6 +1367,11 @@ export class StreamOrchestrator {
           // skips otherwise ends with no terminal event (review of PR #238).
           const why = ctx.skipReasons.get(ref);
           pushRouterLine(ref, why ?? 'skipped by tryStream (no reason recorded)');
+          // tryStream has its own window guard (stream-proxy.ts) and its own
+          // window lookup, so it can skip what the pre-flight let through.
+          const skippedWindow = /^context window (\d+) </.exec(why ?? '')?.[1];
+          if (skippedWindow && fitsAfterCompaction(Number(skippedWindow)))
+            this.compactionUnlocks.add(proxy);
           ctx.recordStreamFailure(ref, 'provider_error', undefined, why ? String(why) : undefined);
         }
         continue;
@@ -1504,7 +1509,11 @@ export class StreamOrchestrator {
                   retryResult.resetAtMs,
                   retryResult.detail
                 );
-                pushError(ref, `still failing after wait: ${retryResult.reason}`);
+                pushError(
+                  ref,
+                  `still failing after wait: ${retryResult.reason}`,
+                  retryResult.detail
+                );
                 pushRouterInfoLogged(
                   proxy,
                   `> [router] ${ref} — still failing after waiting (${retryResult.reason}), trying next…\n\n`
@@ -1656,7 +1665,7 @@ export class StreamOrchestrator {
         // too (review round 2, Finding 1). isPaidCloudRateLimitFailure was
         // evaluated FALSE just above with the SAME reason+detail, so this is
         // deterministically soft here.
-        pushError(ref, String(result.reason));
+        pushError(ref, String(result.reason), result.detail);
         ctx.recordStreamFailure(ref, String(result.reason), result.resetAtMs, result.detail);
         // Every soft failure of a D1 evidence kind feeds the provider
         // breaker (plan Phase 2 — not only local timeouts anymore); the
@@ -1833,7 +1842,8 @@ export class StreamOrchestrator {
             // error aggregation (plan D4) — never as a plain cascade failure.
             pushError(
               probeRef,
-              `probing wedged provider (forced half-open probe): ${result.reason}`
+              `probing wedged provider (forced half-open probe): ${result.reason}`,
+              result.detail
             );
             ctx.recordStreamFailure(
               probeRef,
@@ -1955,7 +1965,7 @@ export class StreamOrchestrator {
             if (result.reason === 'aborted') return;
             if (result.reason === 'provider_error' && result.detail)
               ctx.observeFailure(bestRef, result.detail);
-            pushError(bestRef, String(result.reason));
+            pushError(bestRef, String(result.reason), result.detail);
             if (result.reason === 'context_overflow') {
               ctx.recordStreamFailure(bestRef, 'context_overflow', undefined, result.detail);
               pushStreamError(
