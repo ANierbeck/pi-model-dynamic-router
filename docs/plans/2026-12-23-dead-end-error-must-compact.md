@@ -1,6 +1,6 @@
 # A dead-end walk that compaction would fix must make Pi compact
 
-**Status:** approved 2026-12-23 (owner approved the fix in chat) — in progress
+**Status:** done 2026-12-23 — PR #264 (owner approved the fix in chat)
 
 ## Problem
 
@@ -52,7 +52,7 @@ Steps:
       `src/context-budget.ts`.
 - [x] Review round: provider overflows survive the recursions, window floor
       derived from the actual prompt.
-- [ ] Gates, review, PR.
+- [x] Gates, review, PR.
 
 ## Decisions taken
 
