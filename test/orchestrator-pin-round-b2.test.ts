@@ -20,6 +20,7 @@
 //     `skips === allErrors.length`, which is false for 0 skips because
 //     allErrors is never empty at that point.
 
+import { isContextOverflow } from '@earendil-works/pi-ai/compat';
 import { describe, it, expect, vi } from 'vitest';
 import { walkStubWorld } from './helpers/walk-stub-ctx.ts';
 import { followUpWorld } from './helpers/dynamic-group-world.ts';
@@ -107,6 +108,115 @@ describe('the aggregate error of an exhausted walk', () => {
     const text = errorText(events);
     expect(text).toContain('• prov/a: maximum context length is 100 tokens');
     expect(text).toContain('\n(Detected overflow in stream — Pi should compact and retry.)');
+    // The hint is only true if Pi's own detector sees it in errorMessage.
+    const err: any = events.find((e: any) => e.type === 'error');
+    expect(isContextOverflow(err.error, 400_000)).toBe(true);
+  });
+
+  const exhausted = async (results: unknown[], candidates = ['prov/a', 'prov/b']) => {
+    let n = 0;
+    const world = walkStubWorld({
+      consume: () => results[Math.min(n++, results.length - 1)],
+      ctxOverrides: { getRateLimitWaitMaxMs: () => 60_000 },
+    });
+    const { events } = await world.run(candidates, undefined, { groupName: 'standard' });
+    const err: any = events.find((e: any) => e.type === 'error');
+    return { asksForCompaction: isContextOverflow(err.error, 400_000), text: errorText(events) };
+  };
+  const failed = { ok: false, reason: 'provider_error', detail: '500' };
+
+  it('remembers a provider overflow rejection when the larger models fail too', async () => {
+    const { asksForCompaction } = await exhausted([
+      { ok: false, reason: 'context_overflow' },
+      failed,
+    ]);
+    expect(asksForCompaction).toBe(true);
+  });
+
+  it('remembers an overflow from the retry after a rate-limit wait', async () => {
+    const { asksForCompaction } = await exhausted(
+      [
+        { ok: false, reason: 'rate_limit_exceeded', resetAtMs: Date.now() + 10 },
+        { ok: false, reason: 'context_overflow' },
+      ],
+      ['prov/a']
+    );
+    expect(asksForCompaction).toBe(true);
+  }, 15_000);
+
+  it("does not read the model's own looping prose as an overflow", async () => {
+    const { asksForCompaction, text } = await exhausted([
+      { ok: false, reason: 'repetition_loop', detail: 'the context window is' },
+    ]);
+    expect(asksForCompaction).toBe(false);
+    expect(text).not.toContain('Pi should compact');
+  });
+
+  it('keeps a provider detail Pi would dismiss out of the overflow message', async () => {
+    const { asksForCompaction } = await exhausted(
+      [{ ok: false, reason: 'context_overflow', detail: 'maximum context length hit, rate limit' }],
+      ['prov/a']
+    );
+    expect(asksForCompaction).toBe(true);
+  });
+
+  const asks = async (world: ReturnType<typeof walkStubWorld>) => {
+    const { events } = await world.run(['prov/a'], undefined, { groupName: 'standard' });
+    const err: any = events.find((e: any) => e.type === 'error');
+    return isContextOverflow(err.error, 400_000);
+  };
+  const overflow = { ok: false, reason: 'context_overflow', detail: 'context window, rate limit' };
+
+  it('reads the overflow wording of a stream that threw', async () => {
+    const threw = { ok: false, reason: 'stream_threw', detail: 'maximum context length hit' };
+    expect(await asks(walkStubWorld({ results: { '*': threw } }))).toBe(true);
+  });
+
+  it('a window skip inside tryStream asks for compaction when the window could hold it', async () => {
+    const skippedAt = (window: number) =>
+      walkStubWorld({
+        ctxOverrides: {
+          tryStream: async () => null,
+          skipReasons: new Map([['prov/a', `context window ${window} < 500000 tokens needed`]]),
+        },
+      });
+    expect(await asks(skippedAt(400_000))).toBe(true);
+    expect(await asks(skippedAt(8_000))).toBe(false);
+  });
+
+  it('the forced breaker probe remembers its overflow', async () => {
+    const world = walkStubWorld({
+      results: { '*': { ok: false, reason: 'context_overflow' } },
+      breakerOpen: ['prov/a'],
+      ctxOverrides: {
+        cache: {
+          provider_breaker: {
+            prov: { open_until: Date.now() + 60_000, trip_count: 1, evidence: [] },
+          },
+        },
+        router: { setCurModel: () => {}, limitSecs: () => 0 },
+      },
+    });
+    expect(await asks(world)).toBe(true);
+    expect(world.attempts.map((a) => a.ref)).toEqual(['prov/a']);
+  });
+
+  it('the cooldown collapse keeps a rate-limit detail out of its overflow message', async () => {
+    let cooling = false;
+    let n = 0;
+    const world = walkStubWorld({
+      consume: () => (n++ === 0 ? failed : overflow),
+      ctxOverrides: {
+        isLimited: () => cooling,
+        recordStreamFailure: () => {
+          cooling = true;
+          return { hardLimited: false };
+        },
+        router: { setCurModel: () => {}, limitSecs: () => 100 },
+      },
+    });
+    expect(await asks(world)).toBe(true);
+    expect(world.attempts).toHaveLength(2);
   });
 });
 

@@ -18,6 +18,13 @@
 /** Smallest output budget worth sending; below this the candidate is skipped. */
 export const MIN_OUTPUT_TOKENS = 4096;
 
+/**
+ * History a compacted session still carries: Pi's kept recent messages (20,000
+ * tokens by default) plus the summary. A candidate that cannot hold this next
+ * to the system prompt and tools is no reason to ask Pi to compact.
+ */
+export const COMPACTED_HISTORY_TOKENS = 24_000;
+
 /** Safety margin: absolute floor, or 5 % of the window (token estimates are rough). */
 export function safetyTokens(windowTokens: number): number {
   return Math.max(2048, Math.ceil(windowTokens * 0.05));
