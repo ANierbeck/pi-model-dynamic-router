@@ -1,14 +1,12 @@
 // Regression guard for the dependency-security fixes (AGENTS.md section 10):
-// Dependabot #42-#45 (fast-uri < 3.1.9, URI confusions under ajv/stryker) and
-// #48 (undici < 8.12.2, DoS via excessive content-encodings — the host pinned
-// the vulnerable 8.10.2 until 1.5.0, then its own patched 8.12.3). A later lock
-// refresh can silently resolve the vulnerable versions again. The old
-// `overrides` entry is gone (AGENTS.md section 10: overrides are the last resort).
-// This test makes a regression a red suite, not a silent one (review round on
-// PR #78).
+// Dependabot #42-#45, #48, #51, #53, #54 and GHSA-rfgr-cjwv-66j6 (fast-uri,
+// undici, minimatch, vite and semver). A later lock refresh can silently
+// resolve vulnerable versions again; these pins make a regression a red suite,
+// not a silent one (review round on PR #78). Overrides are the last resort and
+// appear only where consumer/host pins block an in-range fix.
 //
-// Red evidence: run against the origin/main lockfile (fast-uri 3.1.8,
-// undici 8.10.2) this test fails both assertions.
+// Original red evidence: against the origin/main lockfile (fast-uri 3.1.8,
+// undici 8.10.2) the first two assertions failed.
 
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -30,7 +28,7 @@ function resolvedVersions(name: string): string[] {
   return [...out];
 }
 
-describe('dependency lock security (Dependabot #42-#45, #48, #51, #53, #54)', () => {
+describe('dependency lock security (Dependabot and GHSA pins)', () => {
   it('resolves only patched fast-uri (>= 3.1.9)', () => {
     const versions = resolvedVersions('fast-uri');
     expect(versions.length, 'fast-uri must appear in the lockfile').toBeGreaterThan(0);
@@ -90,7 +88,7 @@ describe('dependency lock security (Dependabot #42-#45, #48, #51, #53, #54)', ()
   // Dev-only via vitest/@vitest/mocker; no vite config or exposed dev server
   // exists and vite/rolldown are absent from dist. The advisory floor is
   // 8.3.7; this lock resolves 8.4.4. Red evidence: origin/main with 8.3.6
-  // fails this assertion; the fixed lock passes all five pins.
+  // fails this assertion; the fixed lock passes all pins.
   it('resolves only patched vite (>= 8.3.7)', () => {
     const versions = resolvedVersions('vite');
     expect(versions.length, 'vite must appear in the lockfile').toBeGreaterThan(0);
@@ -98,6 +96,23 @@ describe('dependency lock security (Dependabot #42-#45, #48, #51, #53, #54)', ()
       expect(
         compareVersions(v, '8.3.7'),
         `vite ${v} is below the patched 8.3.7`
+      ).toBeGreaterThanOrEqual(0);
+    }
+  });
+
+  // GHSA-rfgr-cjwv-66j6 (semver >= 7.0.0, < 7.8.6, ReDoS in range parsing).
+  // Dev-only; host 1.11.0 exact-pins 7.8.5 and ships no npm-shrinkwrap.json,
+  // so the root override is the remaining fix path. Every resolved copy must
+  // move, including the copy consumed by the host.
+  // Red evidence: against the pre-override lock (semver 7.8.5) this assertion
+  // fails with "semver 7.8.5 is below the patched 7.8.6".
+  it('resolves only patched semver (>= 7.8.6)', () => {
+    const versions = resolvedVersions('semver');
+    expect(versions.length, 'semver must appear in the lockfile').toBeGreaterThan(0);
+    for (const v of versions) {
+      expect(
+        compareVersions(v, '7.8.6'),
+        `semver ${v} is below the patched 7.8.6 (the package.json override floor was lowered or dropped?)`
       ).toBeGreaterThanOrEqual(0);
     }
   });

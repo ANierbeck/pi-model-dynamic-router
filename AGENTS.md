@@ -133,7 +133,8 @@
   as a diff, incl. its review round + the GDPval identity join with the raw
   `gdpval_unjoined` store + its review round; 4107 passing / 3 skipped) + the capability columns read from the AA models page with the drift alarm, the per-row stale-column retention and the re-baseline and its re-review minors (4167 passing / 3 skipped) + the effort-level stores and `/router levels` + the pool-relative group floors and caps, ADR-0040 + the Briefcase-based GDPval estimate, ADR-0041 (4327 passing / 3 skipped) + the versioned-ref and fallback-visibility fixes incl. their review guards (PR #260; 4336 passing / 3 skipped)
   + the pi 1.11.0 host alignment (4336 passing / 3 skipped)
-  + the vite Dependabot #54 lock refresh and security-floor pin (4337 passing / 3 skipped);
+  + the vite Dependabot #54 lock refresh and security-floor pin (4337 passing / 3 skipped)
+  + the semver GHSA-rfgr-cjwv-66j6 override and security-floor pin (4338 passing / 3 skipped);
   do not lower the
   bar to a count).
   Don't lower the `coverage.thresholds` in `vitest.config.ts` to unblock a
