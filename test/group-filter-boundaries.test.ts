@@ -242,9 +242,16 @@ describe('applyGroupFilters — onDrop names the gate that removed the ref', () 
     expect(dropsFor({ min_gdpval: 500 }, ['cheap/low-gdp'])).toEqual([
       ['cheap/low-gdp', 'min_gdpval'],
     ]);
-    expect(dropsFor({ min_gdpval_pct: 90 }, ['cheap/high-gdp', 'cheap/low-gdp'])).toEqual([
+    // a pct gate needs a pool of 3 scored refs (ADR-0040): base 950, 90 % = 855
+    expect(
+      dropsFor({ min_gdpval_pct: 90 }, ['cheap/high-gdp', 'cheap/low-gdp', 'cheap/ok'])
+    ).toEqual([
       ['cheap/low-gdp', 'min_gdpval_pct'],
+      ['cheap/ok', 'min_gdpval_pct'],
     ]);
+    expect(
+      dropsFor({ max_gdpval_pct: 90 }, ['cheap/high-gdp', 'cheap/low-gdp', 'cheap/ok'])
+    ).toEqual([['cheap/high-gdp', 'max_gdpval_pct']]);
     expect(dropsFor({ max_gdpval: 900 }, ['cheap/high-gdp'])).toEqual([
       ['cheap/high-gdp', 'max_gdpval'],
     ]);

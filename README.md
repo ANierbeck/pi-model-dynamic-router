@@ -17,9 +17,10 @@
   [Local Laya classifier stage](#local-laya-classifier-stage)).
 - **Automatic discovery & pricing** — the router scans local daemons (Ollama,
   LM Studio) and cloud catalogs, and scrapes Artificial Analysis benchmark
-  scores (GDPval plus per-task capability columns: an Intelligence Index /
-  Omniscience / HLE Diamond blend for planning, AA-Briefcase Elo for design,
-  SciCode/Terminal-Bench for coding).
+  scores (GDPval plus per-task capability columns read from the AA models
+  leaderboard: an Intelligence Index / Omniscience / HLE Diamond blend for
+  planning, AA-Briefcase Elo for design, Terminal-Bench / FrontierCode for
+  coding).
 - **Budget, cost & quota balancing** — flat-fee subscription models carry the
   daily load so expensive top-tier models stay available; quality-equivalence
   windows pick the cheapest model that is just as good; a per-provider budget
@@ -238,7 +239,7 @@ The system classifies prompts into the following categories (see `CATEGORY_TO_GR
 
 #### Mapping of Categories to Model Groups
 
-Each category maps to a model group (`CATEGORY_TO_GROUP`, `src/content-classifier.ts`). Two tier-routing mechanisms (ADR-0023) keep the tiers meaningful despite GDPval compression at the top of the score range: a per-group **`max_gdpval`** cap (the shipped `code_complex` is capped at 1700, so the flat-fee Mistral tank — glm-5-3 at 1644 — carries the daily `code_complex` load, while Claude's top models stay in `design` and `planning`), and a **`best_quality_window`** (default 5%): inside a `best`-method group, candidates within the window of the best score are treated as equally good — cheapest first, cost ties to the lower score (in `planning`, claude-sonnet-5-5 beats claude-opus-5-5 at equal subscription cost). On Mistral-quota days, `code_complex` escalates through its `fallback_groups` into `planning`, so Claude takes over automatically. A group can additionally rank its pool task-type-aware via **`score_by`** (ADR-0023 round 2): the same Artificial Analysis scrape that yields GDPval also carries the per-benchmark columns, so `design` ranks by AA-Briefcase Elo, `planning` by the reasoning blend and `code_complex` by the SciCode/Terminal-Bench coding blend — floors and caps stay on GDPval, and a missing column falls back to GDPval ordering.
+Each category maps to a model group (`CATEGORY_TO_GROUP`, `src/content-classifier.ts`). Two tier-routing mechanisms (ADR-0023) keep the tiers meaningful despite GDPval compression at the top of the score range: a per-group **`max_gdpval`** cap (the shipped `code_complex` is capped at 1700, so the flat-fee Mistral tank — glm-5-3 at 1644 — carries the daily `code_complex` load, while Claude's top models stay in `design` and `planning`), and a **`best_quality_window`** (default 5%): inside a `best`-method group, candidates within the window of the best score are treated as equally good — cheapest first, cost ties to the lower score (in `planning`, claude-sonnet-5-5 beats claude-opus-5-5 at equal subscription cost). On Mistral-quota days, `code_complex` escalates through its `fallback_groups` into `planning`, so Claude takes over automatically. A group can additionally rank its pool task-type-aware via **`score_by`** (ADR-0023 round 2): the per-benchmark columns come from the Artificial Analysis models leaderboard (not the GDPval page), so `design` ranks by AA-Briefcase Elo, `planning` by the reasoning blend and `code_complex` by the coding column (the best non-deprecated Intelligence-Index coding evaluation, e.g. Terminal-Bench 4.1 or FrontierCode 2.0) — floors and caps stay on GDPval, and a missing column falls back to GDPval ordering.
 
 | Category | Model Group | Use Case |
 |----------|-------------|----------|
@@ -473,7 +474,7 @@ by billing preference. The shipped groups (see `router-config.json`):
 |-------|--------|--------------|--------------------------|---------|
 | **planning** | `best` | reasoning ≥ 35 (`min_score`, `require_score_column`); no GDPval floor | Intelligence Index, Omniscience and HLE Diamond, equal thirds (`score_by: reasoning`) | Planning & architecture — the reasoning tier |
 | **design** | `best` | GDPval ≥ 1600 | AA-Briefcase Elo (`score_by`) | Design decisions — the upper band |
-| **code_complex** | `best` | 1630 ≤ GDPval ≤ 1700 | SciCode/Terminal-Bench blend (`score_by`) | Daily coding — the free-tank tier |
+| **code_complex** | `best` | 1630 ≤ GDPval ≤ 1700 | coding column: best coding evaluation, e.g. Terminal-Bench 4.1 (`score_by`) | Daily coding — the free-tank tier |
 | **standard** | `tiered` | GDPval ≥ 300 | billing preference | Everyday tasks |
 | **simple** | `tiered` | GDPval ≥ 0 | billing preference | Short real tasks, cheap work, last resort |
 | **dynamic** | `dynamic` | — | — | Auto-classifies each prompt and routes to the best group |
@@ -491,11 +492,11 @@ install never ends up with an empty planning group.
 
 #### GDPval
 
-GDPval is a composite quality score from [Artificial Analysis](https://artificialanalysis.ai/evaluations/gdpval-aa) that combines intelligence, throughput, and cost-efficiency into a single number. Higher = better overall value. The router scrapes scores **once** on first run and caches them; subsequent startups use the cache. Use `/router scan` to force a refresh. Hardcoded fallbacks from `gdpval_builtin` in the config are always loaded as a baseline.
+GDPval is a composite quality score from [Artificial Analysis](https://artificialanalysis.ai/evaluations/gdpval-aa) that combines intelligence, throughput, and cost-efficiency into a single number. Higher = better overall value. The router scrapes scores **once** on first run and caches them; subsequent startups use the cache. Use `/router scan` to force a refresh. Hardcoded fallbacks from `gdpval_builtin` in the config are always loaded as a baseline. A model AA has not benchmarked on GDPval-AA but rates on its models page gets an **estimated** GDPval from its Briefcase column (a line fitted on the models that have both; shown as `~score` in `/router`, replaced by the measured value as soon as AA publishes it; ADR-0041).
 
 #### Price Routing — how `tiered` works
 
-1. **Filter** — discard any model whose GDPval score is below the group's threshold: `min_gdpval` (absolute) or `min_gdpval_pct` (percent of the best GDPval score in the candidate pool).
+1. **Filter** — discard any model whose GDPval score is below the group's threshold: `min_gdpval` (absolute) and/or `min_gdpval_pct` (percent of the best GDPval score in the group's eligible pool); the matching caps are `max_gdpval` / `max_gdpval_pct`, and `min_score` / `min_score_pct` do the same for the `score_by` column. All configured gates apply (ADR-0040).
 2. **Sort** — rank survivors by billing tier first, then by effective cost within each tier:
    - Tier 0: free models
    - Tier 1: subscription (lowest rate-limit pressure first, then cost)
@@ -907,6 +908,7 @@ discovers automatically.
 | `/router scan` | Re-scan models and GDPval scores |
 | `/router cost` | Audit-depth cost report: per-model, per-window usage from the router's own token accounting |
 | `/router errors [n]` | Last n session errors (default 15, max 50) with status-line correlation |
+| `/router levels [filter]` | GDPval and capability scores per effort level (low … max) that AA measured, by slug; without a filter the slugs that carry two or more levels, with one also single-level slugs |
 | `/router cooldowns [clear]` | Active rate-limit cooldowns (ref, remaining, hits); `clear` also resets model-health streaks |
 | `/router blocklist` | Models blocked after a permanent provider failure (reason, since, re-probe time) |
 | `/router blocklist clear [ref]` | Unblock one model, or all (e.g. after fixing an API key) |

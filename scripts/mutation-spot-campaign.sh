@@ -46,7 +46,7 @@ PY
   git checkout -q -- "$file"
 }
 
-M=src/metrics.ts; R=src/routing.ts; H=src/model-health.ts; S=src/scan-runner.ts; L=src/limit-glue.ts
+M=src/metrics.ts; R=src/routing.ts; H=src/model-health.ts; C=src/capability-columns.ts; L=src/limit-glue.ts
 
 echo "=== mutation spot campaign $(date +%Y-%m-%d\ %H:%M:%S) ==="
 
@@ -70,9 +70,9 @@ mutate "effCost" "$M" \
   "export function effCost(ref: string): number | 'unknown' {" \
   "export function effCost(ref: string): number | 'unknown' { return 0;"
 
-mutate "extractCapabilityProfiles" "$S" \
-  "export function extractCapabilityProfiles(html: string): NonNullable<Cache['capability_profiles']> {" \
-  "export function extractCapabilityProfiles(html: string): NonNullable<Cache['capability_profiles']> { return {};"
+mutate "buildCapabilityProfiles" "$C" \
+  "  const codingIds = codingEvaluationIds(catalog);" \
+  "  return {};"
 
 mutate "recordSoftFailure" "$L" \
   "function recordSoftFailure(ref: string): void {" \

@@ -16,7 +16,7 @@ import {
 } from '../src/scan-runner.js';
 import * as metricsModule from '../src/metrics.js';
 import { warnLog } from '../src/logger.js';
-import { GDPVAL_URL, makeRt, profilesPayload, row } from './helpers/score-scrape-world.js';
+import { GDPVAL_URL, makeRt, modelsPagePayload, row } from './helpers/score-scrape-world.js';
 import type { Cache } from '../src/types.js';
 
 vi.mock('../src/logger.ts', async (orig) => {
@@ -43,8 +43,10 @@ function stubPages(gdpval: string, leaderboard: string | null): void {
   }) as typeof fetch;
 }
 
-// scores plus fresh capability profiles, so a complete scrape stamps the version
-const PAGE = row('a', 10) + row('b', 20) + profilesPayload([['a', 100]]);
+const PAGE = row('a', 10) + row('b', 20);
+// A models page with fresh capability profiles (and so id records), so a
+// complete scrape stamps the version.
+const MODELS_PAGE = modelsPagePayload([['x', 100]]);
 
 const oldCache = (): Cache =>
   ({
@@ -84,10 +86,7 @@ describe('I1: an unreadable id map is a degraded scrape', () => {
 
   it('a readable id map still purges at once and stamps (the normal version bump)', async () => {
     const cache = oldCache();
-    stubPages(
-      PAGE,
-      `{"id":"aaaaaaaa-0000-0000-0000-000000000001","release":{"slug":"x","name":"x"}}`
-    );
+    stubPages(PAGE, MODELS_PAGE);
     const rt = makeRt(cache);
     rt.LEADERBOARD_MODELS_URL = LEADERBOARD_URL;
     await createScanRunner(rt).scan(false);
@@ -99,7 +98,9 @@ describe('I1: an unreadable id map is a degraded scrape', () => {
     const cache = oldCache();
     stubPages(PAGE, null);
     await createScanRunner(makeRt(cache)).scan(false);
+    // not degraded: the version-bump purge runs
     expect(cache.gdpval_scores).not.toHaveProperty('old-real-slug');
+    // switched off on purpose: the missing capability profiles do not hold the stamp back
     expect(cache.scrape_version).toBe(SCRAPE_VERSION);
   });
 });
@@ -153,8 +154,7 @@ describe('Minor: the raw store shrinking is not a payload warning', () => {
     } as any;
     // one derived row: scraped 1 < 50 % of the 10 stored raw rows
     stubPages(
-      `{"id":"id-left","displayName":"Leftover","creator":{"name":"Z"},"elo":50,"confidenceInterval":"-1 / +1","releaseDate":"2026-01-01"}` +
-        profilesPayload([['a', 100]]),
+      `{"id":"id-left","displayName":"Leftover","creator":{"name":"Z"},"elo":50,"confidenceInterval":"-1 / +1","releaseDate":"2026-01-01"}`,
       null
     );
     await createScanRunner(makeRt(cache)).scan(true);

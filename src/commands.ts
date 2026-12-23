@@ -15,6 +15,8 @@
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
+import { formatEffortLevels } from './effort-levels-report.ts';
+import { describeGroupBounds } from './group-bounds.ts';
 import { costTracker } from './cost-tracker.ts';
 import { cacheWarmTotals } from './cache-warming.ts';
 import { formatOverviewTable, displayMetricsFor, type OverviewRow } from './overview-table.ts';
@@ -46,6 +48,8 @@ import {
 } from './classifier-local-probe.ts';
 import { isOllamaAvailable } from './ollama-utils.ts';
 import { formatScrapeSummary } from './score-store-diff.ts';
+import { formatCapabilityColumnFill } from './capability-drift.ts';
+import { formatEstimatorLine } from './gdp-estimate.ts';
 import { routerLog } from './logger.ts';
 import * as metricsModule from './metrics.ts';
 import { clearBlocklist, activeBlocks } from './model-blocklist.ts';
@@ -125,6 +129,8 @@ interface CommandDeps {
   ) => { models: { ref: string; limited: boolean; rank: number; why?: string }[]; total: number };
   readonly getUsage: (ref: string, days: number) => number;
   readonly isLimited: (ref: string) => boolean;
+  /** The AA models page the capability columns come from; empty = switched off. */
+  readonly LEADERBOARD_MODELS_URL?: string | undefined;
   readonly limitSecs: (ref: string) => number;
   readonly load: () => void;
   readonly lookupPrice: (
@@ -1132,6 +1138,23 @@ const ROUTER_SUBCOMMANDS: readonly RouterSubcommand[] = [
     ],
   },
   {
+    name: 'levels',
+    usage: 'levels [filter]',
+    summary: 'GDPval and capability scores per effort level (AA), by slug',
+    completions: [
+      {
+        value: 'levels',
+        label: 'levels',
+        description: 'Per effort level (low … max): GDPval and capability scores AA measured',
+      },
+      {
+        value: 'levels sonnet',
+        label: 'levels <filter>',
+        description: 'Only slugs containing <filter>, single-level slugs included',
+      },
+    ],
+  },
+  {
     name: 'blocklist',
     usage: 'blocklist [clear [ref]]',
     summary: 'Models blocked after permanent provider failures; clear all or one',
@@ -1668,6 +1691,11 @@ export function createCommands(rt: CommandDeps): void {
             return;
           }
 
+          if (arg === 'levels' || arg?.startsWith('levels ')) {
+            ctx.ui.notify(formatEffortLevels(rt.cache, arg.slice('levels'.length)), 'info');
+            return;
+          }
+
           if (arg === 'blocklist') {
             ctx.ui.notify(rt.formatBlocklist(), 'info');
             return;
@@ -1814,6 +1842,9 @@ export function createCommands(rt: CommandDeps): void {
               `┌─ ${groupName}${activeMarker} `.padEnd(72, '─') + ` ${method}${fallbackInfo} ─`
             );
 
+            const bounds = describeGroupBounds(g);
+            if (bounds) lines.push(`│ Floors and caps: ${bounds}`);
+
             if (topModels.length === 0 && g.method === 'dynamic') {
               lines.push('│ Routes per prompt via content classification:');
               formatCategoryRoutes().forEach((c) => lines.push(`│   ${c}`));
@@ -1877,6 +1908,7 @@ export function createCommands(rt: CommandDeps): void {
                   // Unscraped and unconfigured GDPval stays unknown: the ranking's 50 is not a score
                   gdpval:
                     metricsModule.lookupGdp(ref) ?? rt.cfg.model_metrics?.[ref]?.gdpval ?? null,
+                  gdpvalEstimated: metricsModule.isGdpEstimated(ref),
                   // Measured in this process or explicitly configured by the user
                   // (src/overview-table.ts displayMetricsFor — placeholders dash).
                   ...displayMetricsFor(m, rt.cfg.model_metrics?.[ref]),
@@ -1912,9 +1944,28 @@ export function createCommands(rt: CommandDeps): void {
           // Refused automatic scan (scan sanity check 3)
           const refusal = rt.cache.scan_sanity_refusal;
           const scrapeLast = rt.cache.score_scrape_last;
-          if (refusal || scrapeLast) lines.push('├─ Scan '.padEnd(72, '─'));
+          const columnFill = formatCapabilityColumnFill(rt.cache.capability_column_fill);
+          const estimateFit = metricsModule.gdpEstimatorInfo();
+          const estimateLine = estimateFit
+            ? formatEstimatorLine(
+                estimateFit,
+                new Set(
+                  rt.router.allDiscoveredRefs().filter((r) => metricsModule.isGdpEstimated(r))
+                ).size
+              )
+            : null;
+          if (refusal || scrapeLast || columnFill || estimateLine)
+            lines.push('├─ Scan '.padEnd(72, '─'));
+          if (estimateLine) lines.push(`│ ${estimateLine}`);
           // The last AA scrape's diff (docs/plans/2026-12-21-score-store-retention.md)
           if (scrapeLast) lines.push(`│ ${formatScrapeSummary(scrapeLast)}`);
+          // Per capability column: filled, or frozen since its last good fill
+          // (src/capability-drift.ts) — the dead-column signal of 2026-10-04 and 2026-12-21.
+          // With the page switched off the scan neither writes nor clears the state,
+          // so the shown fill may be old: say so.
+          if (columnFill) {
+            lines.push(`│ ${columnFill}${rt.LEADERBOARD_MODELS_URL ? '' : ' (models page off)'}`);
+          }
           if (refusal) {
             lines.push(
               `│ ⚠ last automatic scan refused: ${refusal.survivors} models vs ${refusal.previous} before. ` +

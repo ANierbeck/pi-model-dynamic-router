@@ -2,6 +2,7 @@
 // TypeScript type definitions for the pi-model-router
 
 import type { IntegrationConfig } from './integration.ts';
+import type { CapabilityColumnFill } from './capability-drift.ts';
 import type { LastSeen, ScoreStoreName, ScrapeSummary } from './score-store-diff.ts';
 
 // ── Core Types ────────────────────────────────────────────────────────────
@@ -83,8 +84,17 @@ export interface Group {
   top_k?: number;
   pipeline?: PipeStep[];
   models?: string[];
+  /**
+   * Quality floor as a percentage of the best GDPval in the group's eligible
+   * pool (ADR-0040). Independent of `min_gdpval`: both apply when both are
+   * set. Stands down below 3 scored refs or with a non-positive best value.
+   */
   min_gdpval_pct?: number;
   min_gdpval?: number;
+  /** Upper tier boundary as a percentage of the pool's best GDPval (ADR-0040); the relative form of `max_gdpval`. */
+  max_gdpval_pct?: number;
+  /** Floor on the `score_by` column as a percentage of the pool's best value in it (ADR-0040); the relative form of `min_score`. */
+  min_score_pct?: number;
 
   /**
    * Maximum GDPval a group member may have — the hard upper tier boundary,
@@ -579,6 +589,20 @@ export interface Cache {
    */
   gdpval_unjoined?: Record<string, UnjoinedGdpvalRow>;
   /**
+   * GDPval Elo per effort level, keyed `slug@level` (ADR-0039,
+   * docs/plans/2026-12-21-effort-aware-benchmark.md). The plain
+   * gdpval_scores keep the highest variant; only the level-aware lookup
+   * reads this record. Same retention as the other score stores.
+   */
+  gdpval_levels?: Record<string, number>;
+  /**
+   * The capability columns per effort level, keyed `slug@level` (ADR-0039);
+   * the profiles keep the per-column maximum over the levels. Only the
+   * level-aware lookup reads this record; the drift alarm counts the plain
+   * profiles. Same retention as the other score stores.
+   */
+  capability_levels?: NonNullable<Cache['capability_profiles']>;
+  /**
    * Per store, per row: when the last AA scrape contained it and how many
    * non-partial scrapes missed it since. Drives the retention of rows a
    * scrape does not contain (docs/plans/2026-12-21-score-store-retention.md).
@@ -592,6 +616,12 @@ export interface Cache {
   gdpval_estimated?: string[];
   /** The last AA scrape's diff per store, shown in /router status. */
   score_scrape_last?: ScrapeSummary;
+  /**
+   * Per capability column: how many profiles the last good scrape gave it and
+   * whether the latest scrape stopped filling it (src/capability-drift.ts).
+   * Not a score store: a plain state record, replaced by every scraping scan.
+   */
+  capability_column_fill?: CapabilityColumnFill;
   models_cached?: string;
   available_models?: AvailableModel[];
   benchmarks?: Record<string, number>;
@@ -887,6 +917,12 @@ export interface GroupPool {
 export interface GroupResolution {
   selected: string;
   candidates: string[];
+  /** The group whose candidates actually served (set by resolveGroup). */
+  group?: string;
+  /** The originally requested group name; Router.resolve stamps it on every
+   * non-null return, so a cascade keeps the fallback's serving group while
+   * still recording what was asked for. */
+  requestedGroup?: string;
   /** Ranked pool with metrics; attached by resolveGroup. */
   pool?: GroupPool;
 }
