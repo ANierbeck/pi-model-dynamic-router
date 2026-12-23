@@ -135,7 +135,11 @@ import {
   resolveBreakerTuning,
 } from './provider-breaker.ts';
 import { isOllamaAvailable } from './ollama-utils.ts';
-import { estimateInputTokens, planOutputBudget } from './context-budget.ts';
+import {
+  estimateInputTokens,
+  MIN_COMPACTION_TARGET_WINDOW,
+  planOutputBudget,
+} from './context-budget.ts';
 import { appendRawLog, routerLog, warnLog, errorLog } from './logger.ts';
 import { createAssistantMessageEventStream } from '@earendil-works/pi-ai';
 import {
@@ -385,6 +389,12 @@ function recordServedRef(ctx: StreamOrchestratorContext, ref: string, groupName?
 
 export class StreamOrchestrator {
   constructor(public ctx: StreamOrchestratorContext) {}
+
+  /**
+   * Requests whose walk skipped a candidate that compacting would open. Keyed by
+   * the proxy stream, which the fallback and larger-model recursions share.
+   */
+  private readonly compactionUnlocks = new WeakSet<AssistantMessageEventStream>();
 
   // ── tool follow-up ──────────────────────────────────────────────────────
 
@@ -1279,6 +1289,7 @@ export class StreamOrchestrator {
           `skipped, context window ${ctxWindow} < ${preflight.neededTokens} tokens needed`
         );
         contextOverflowSkips++;
+        if ((ctxWindow ?? 0) >= MIN_COMPACTION_TARGET_WINDOW) this.compactionUnlocks.add(proxy);
         continue;
       }
       const attempt = openCandidateAttempt(options);
@@ -1975,19 +1986,31 @@ export class StreamOrchestrator {
     // All candidates exhausted
     if (allErrors.length > 0) {
       const failureLines = allErrors.map(({ ref, message }) => `  • ${ref}: ${message}`).join('\n');
-      const overflowLine = allErrors.some(
-        ({ message }) => isOverflowErrorText(message) || isOverflowDeltaText(message)
-      )
+      // Pi decides on auto-compaction from errorMessage alone, so the hint and
+      // the `prompt is too long` prefix come from one verdict. The router's own
+      // skip lines are left out of the text scan: the window skip names a
+      // "context window" whether or not compacting would help.
+      const compactionHelps =
+        this.compactionUnlocks.has(proxy) ||
+        allErrors.some(
+          ({ message }) =>
+            !message.startsWith('skipped, ') &&
+            (isOverflowErrorText(message) || isOverflowDeltaText(message))
+        );
+      const overflowLine = compactionHelps
         ? '\n(Detected overflow in stream — Pi should compact and retry.)'
         : '';
       const errorMsg = `[router] All ${allErrors.length} candidate(s) failed:\n${failureLines}${overflowLine}`;
       errorLog(
         `[router] All ${allErrors.length} candidate(s) failed for group ${groupName ?? label ?? '?'}`
       );
+      const verdict = `[router] All ${allErrors.length} candidate(s) failed.`;
       pushStreamError(
         proxy,
         errorMsg,
-        `[router] All ${allErrors.length} candidate(s) failed.`,
+        compactionHelps
+          ? `prompt is too long: ${contextTokens} tokens exceeds the maximum context length of available models. ${verdict}`
+          : verdict,
         sourceModel
       );
     }

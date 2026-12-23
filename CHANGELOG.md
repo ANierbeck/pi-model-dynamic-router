@@ -95,6 +95,16 @@
 
 ### Fixed
 
+- **A dead-end walk that compaction would fix now makes Pi compact.** Pi
+  decides on auto-compaction from `errorMessage`, and `[router] All N
+  candidate(s) failed.` matched nothing: a session that had outgrown its
+  reachable models failed on every turn. The message now starts with `prompt
+  is too long` when some candidate anywhere in the walk (fallback cascade
+  included) was skipped only for its context window of at least 32,768 tokens,
+  or a provider failure reported an overflow. The "Pi should compact and
+  retry" line appears exactly then; it used to appear without Pi ever seeing
+  it.
+
 - **The dev-only semver ReDoS finding (GHSA-rfgr-cjwv-66j6) is fixed.**
   A root override floor (`^7.8.6`, currently resolving 7.8.6) moves every
   resolved semver copy, including the pi host's exact-pinned copy in this

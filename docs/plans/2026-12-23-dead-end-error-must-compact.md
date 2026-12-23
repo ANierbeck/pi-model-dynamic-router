@@ -43,9 +43,9 @@ The walk evidence is kept per proxy stream, which every recursion shares.
 
 Steps:
 
-- [ ] Red tests in `test/dead-end-compaction.test.ts`: mixed skip + failure,
+- [x] Red tests in `test/dead-end-compaction.test.ts`: mixed skip + failure,
       skip in an earlier cascade group, hint line versus `errorMessage`.
-- [ ] Implement in `src/stream-orchestrator.ts`, constant in
+- [x] Implement in `src/stream-orchestrator.ts`, constant in
       `src/context-budget.ts`.
 - [ ] Gates, review, PR.
 

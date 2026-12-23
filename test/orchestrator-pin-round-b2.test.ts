@@ -20,6 +20,7 @@
 //     `skips === allErrors.length`, which is false for 0 skips because
 //     allErrors is never empty at that point.
 
+import { isContextOverflow } from '@earendil-works/pi-ai/compat';
 import { describe, it, expect, vi } from 'vitest';
 import { walkStubWorld } from './helpers/walk-stub-ctx.ts';
 import { followUpWorld } from './helpers/dynamic-group-world.ts';
@@ -107,6 +108,9 @@ describe('the aggregate error of an exhausted walk', () => {
     const text = errorText(events);
     expect(text).toContain('• prov/a: maximum context length is 100 tokens');
     expect(text).toContain('\n(Detected overflow in stream — Pi should compact and retry.)');
+    // The hint is only true if Pi's own detector sees it in errorMessage.
+    const err: any = events.find((e: any) => e.type === 'error');
+    expect(isContextOverflow(err.error, 400_000)).toBe(true);
   });
 });
 

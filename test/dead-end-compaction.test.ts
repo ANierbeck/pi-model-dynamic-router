@@ -1,0 +1,105 @@
+// Plan 2026-12-23-dead-end-error-must-compact: Pi decides on auto-compaction
+// from `errorMessage` alone, so a dead end that compaction would fix has to say
+// so there. Asserted with Pi's own detector, not with a copy of its patterns.
+
+import { describe, it, expect } from 'vitest';
+import { isContextOverflow } from '@earendil-works/pi-ai/compat';
+
+import {
+  BASE_CONFIG,
+  cloudModel,
+  drainStream,
+  errorStream,
+  streamErrorText,
+  withIsolatedRouter,
+} from './helpers/drive-stream-env.ts';
+
+// ~100k estimated tokens: too large for every window below 400k used here.
+const BIG_TURN = { messages: [{ role: 'user', content: 'x '.repeat(200_000) }] };
+const HINT = 'Pi should compact and retry';
+
+const sized = (provider: string, id: string, contextWindow: number) => ({
+  ...cloudModel(provider, id),
+  contextWindow,
+});
+const CONFIG = {
+  ...BASE_CONFIG,
+  gdpval_builtin: { 'small-1': 1000, 'big-1': 990, 'lo-1': 800 },
+};
+
+async function deadEnd(config: any, models: any[], context: any = BIG_TURN) {
+  let error: any;
+  let text = '';
+  let called: string[] = [];
+  await withIsolatedRouter(config, models, async ({ groupStream, streamSimple }) => {
+    streamSimple.mockImplementation(() => errorStream('500 internal server error'));
+    const events = await drainStream(
+      await Promise.resolve(groupStream({ provider: 'standard', id: 'standard' }, context, {}))
+    );
+    error = (events.find((e: any) => e.type === 'error') as any)?.error;
+    text = streamErrorText(events);
+    called = streamSimple.mock.calls.map((c: any[]) => c[0].id);
+  });
+  return { error, text, called };
+}
+
+describe('dead-end walk: ask Pi to compact when that opens a skipped candidate', () => {
+  it('one candidate skipped for its window, the other really failed', async () => {
+    const { error, text, called } = await deadEnd(CONFIG, [
+      sized('small-a', 'small-1', 64_000),
+      sized('big-provider', 'big-1', 400_000),
+    ]);
+
+    expect(called).toEqual(['big-1']);
+    expect(isContextOverflow(error, 400_000)).toBe(true);
+    expect(text).toContain(HINT);
+    expect(text).toContain('• small-a/small-1: skipped, context window 64000');
+  }, 30_000);
+
+  it('the window skip happened in an earlier group of the fallback cascade', async () => {
+    const { error, called } = await deadEnd(
+      {
+        ...CONFIG,
+        model_groups: {
+          standard: { fallback_groups: ['simple'], min_gdpval: 900, max_cost: 1000 },
+          simple: { fallback_groups: [], min_gdpval: 0, max_gdpval: 899, max_cost: 1000 },
+        },
+      },
+      [
+        sized('small-a', 'small-1', 64_000),
+        sized('big-provider', 'big-1', 400_000),
+        sized('lo-provider', 'lo-1', 400_000),
+      ]
+    );
+
+    // A lone candidate is force-retried by the cooldown collapse, hence a set.
+    expect([...new Set(called)]).toEqual(['big-1', 'lo-1']);
+    expect(isContextOverflow(error, 400_000)).toBe(true);
+  }, 30_000);
+
+  it('a skipped window at the floor still asks for compaction', async () => {
+    const { error } = await deadEnd(CONFIG, [
+      sized('small-a', 'small-1', 32_768),
+      sized('big-provider', 'big-1', 400_000),
+    ]);
+
+    expect(isContextOverflow(error, 400_000)).toBe(true);
+  }, 30_000);
+
+  it('a skipped window below the floor neither asks nor claims to', async () => {
+    const { error, text } = await deadEnd(CONFIG, [
+      sized('small-a', 'small-1', 32_767),
+      sized('big-provider', 'big-1', 400_000),
+    ]);
+
+    expect(error.errorMessage).toBe('[router] All 2 candidate(s) failed.');
+    expect(text).not.toContain(HINT);
+  }, 30_000);
+
+  it('an ordinary failure without a window skip stays an ordinary failure', async () => {
+    const { error, text } = await deadEnd(CONFIG, [sized('big-provider', 'big-1', 400_000)]);
+
+    expect(error.errorMessage).toMatch(/^\[router\] All \d+ candidate\(s\) failed\.$/);
+    expect(text).not.toContain(HINT);
+  }, 30_000);
+});
