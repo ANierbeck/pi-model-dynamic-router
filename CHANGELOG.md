@@ -95,13 +95,21 @@
 
 ### Fixed
 
+- **The dev-only semver ReDoS finding (GHSA-rfgr-cjwv-66j6) is fixed.**
+  A root override floor (`^7.8.6`, currently resolving 7.8.6) moves every
+  resolved semver copy, including the pi host's exact-pinned copy in this
+  repo's dev tree, `7.8.5 → 7.8.6`. The host ships no `npm-shrinkwrap.json`;
+  the globally installed pi CLI is outside this lock
+  and keeps its own pin until a host release. The lock-security test pins every
+  resolved semver to >=7.8.6 (red against main's 7.8.5, green on this lock).
+  Both the full and the production npm audit report 0 findings.
+
 - **Dependabot #54 (critical vite dev-server RCE) is fixed in PR #250.**
   The indirect, dev-only lock resolves vite `8.3.6 → 8.4.4` and Rolldown
   `1.2.16 → 1.5.1`. No vite config or network-exposed dev server exists,
   and neither vite nor Rolldown is bundled into `dist`.
   `test/dependency-lock-security.test.ts` now pins every resolved vite to
-  >=8.3.7 (red against main's 8.3.6, green on this lock). The full audit
-  retains only the two moderate semver findings.
+  >=8.3.7 (red against main's 8.3.6, green on this lock).
 
 - **Exact capability-profile matches no longer bypass exclusions or capture
   bare-major refs.** The new capability-only stage could resolve an excluded
