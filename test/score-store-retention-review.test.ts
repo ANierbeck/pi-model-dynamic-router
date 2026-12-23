@@ -13,7 +13,15 @@ import { createScanRunner, SCRAPE_VERSION } from '../src/scan-runner.js';
 import * as metricsModule from '../src/metrics.js';
 import { applyScrape, formatScrapeSummary } from '../src/score-store-diff.js';
 import type { Cache } from '../src/types.js';
-import { DAY, keys, makeRt, row, stubFetch } from './helpers/score-scrape-world.js';
+import {
+  DAY,
+  keys,
+  makeRt,
+  MODELS_URL,
+  profileRecord,
+  row,
+  stubFetch,
+} from './helpers/score-scrape-world.js';
 
 const originalFetch = globalThis.fetch;
 const now = new Date('2026-12-21T12:00:00Z');
@@ -79,6 +87,29 @@ describe('I2: a SCRAPE_VERSION bump purges rows the fixed extractor stopped emit
     stubFetch(row('s-0', 5));
     await createScanRunner(makeRt(cache)).scan(false);
     for (let i = 1; i < 10; i++) expect(cache.gdpval_scores).toHaveProperty(`s-${i}`);
+  });
+});
+
+describe('a version bump that cannot be stamped yet purges only once', () => {
+  it('keeps a row the second unstamped scrape does not contain', async () => {
+    const cache: Cache = {
+      gdpval_scores: { a: 1, b: 2, c: 3, 'junk-key': 580 },
+      scrape_version: SCRAPE_VERSION - 1,
+      models_cached: new Date().toISOString(),
+      openrouter_pricing: {},
+    } as any;
+    // No reasoning inputs on the models page: the version stays unstamped.
+    const page = profileRecord('a', 900).replace(/"intelligenceIndex".*"scores":/, '"scores":');
+    const runner = createScanRunner(makeRt(cache, () => {}, MODELS_URL));
+
+    stubFetch(row('a', 10) + row('b', 20) + row('c', 30), page);
+    await runner.scan(false);
+    expect(cache.scrape_version).toBe(SCRAPE_VERSION - 1);
+    expect(cache.gdpval_scores).not.toHaveProperty('junk-key');
+
+    stubFetch(row('a', 10) + row('b', 20), page);
+    await runner.scan(false);
+    expect(cache.gdpval_scores?.c).toBe(30);
   });
 });
 

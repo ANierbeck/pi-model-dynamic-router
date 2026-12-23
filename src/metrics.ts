@@ -374,6 +374,15 @@ export function resolveSlug(ref: string): string | null | undefined {
   const scores = Object.keys(gdpval).length > 0 ? gdpval : (cache.gdpval_scores ?? {});
   const canon = getSlugCanon(scores);
 
+  const capOnly = capabilityOnlyKeys(scores);
+  // A guessed match never displaces a profile that names exactly this model
+  // and can be estimated (it has a Briefcase value): stage 2b resolves it,
+  // unless a measured score key matches exactly (2a). Without that value the
+  // guess stays — it is then the only source of a GDPval score.
+  const exactProfile = matchSlugExactStrict(ref, capOnly);
+  const ownProfile =
+    exactProfile !== undefined && plainCapabilityOf(exactProfile, 'briefcase') !== null;
+
   // Stage 1: LLM-assisted match (semantically understands versions)
   // The LLM can distinguish glm-5-2 from glm-5-3, and knows that
   // mistral-medium-2604 = mistral-medium-3-5 (date-versioned).
@@ -383,13 +392,14 @@ export function resolveSlug(ref: string): string | null | undefined {
   // those and fall through to the algorithmic stages instead of letting
   // the stale match keep scoring the Mini as its parent.
   const llmMatch = llmModelMatches[ref];
-  if (llmMatch && !variantVeto(ref, llmMatch)) return canon.get(llmMatch) ?? llmMatch;
+  if (!ownProfile && llmMatch && !variantVeto(ref, llmMatch))
+    return canon.get(llmMatch) ?? llmMatch;
   // Cached LLM matches (from cache.model_score_cache). Needed because esbuild
   // may bundle two instances of this module, and the routing.ts instance
   // doesn't share in-memory state with index.ts. A cached match may point at
   // a duplicate spelling — canonicalize like a fresh match.
   const cached = cache?.model_score_cache?.[ref];
-  if (cached && typeof cached === 'string' && !variantVeto(ref, cached))
+  if (!ownProfile && cached && typeof cached === 'string' && !variantVeto(ref, cached))
     return canon.get(cached) ?? cached;
 
   // Stage 2a-2c: algorithmic slug-matcher (FALLBACK — only if LLM didn't match).
@@ -397,7 +407,6 @@ export function resolveSlug(ref: string): string | null | undefined {
   // matching, so version-tuple comparison never sees a [53] digit-run that
   // would beat every real multi-part version.
   const slugKeys = [...new Set(Object.keys(scores).map((k) => canon.get(k) ?? k))];
-  const capOnly = capabilityOnlyKeys(scores);
 
   // Stage 2a: exact score-key match — measured data must not be displaced
   // by an estimate, so this keeps priority over everything below.

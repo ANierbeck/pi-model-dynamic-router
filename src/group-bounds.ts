@@ -32,3 +32,9 @@ export function describeGroupBounds(g: Group): string | null {
   const lines = [gdp && `GDPval ${gdp}`, column && score && `${column} ${score}`].filter(Boolean);
   return lines.length ? lines.join(' · ') : null;
 }
+
+/** The `tiered` method label of the `/router` header: the floor that is on. */
+export function tieredLabel(g: Group): string {
+  if (!positive(g.min_gdpval) && positive(g.min_gdpval_pct)) return `tiered ≥${g.min_gdpval_pct}%`;
+  return g.min_gdpval != null ? `tiered ≥${g.min_gdpval}` : `tiered ≥${g.min_gdpval_pct ?? 0}%`;
+}

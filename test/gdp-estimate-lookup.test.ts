@@ -50,6 +50,21 @@ describe('lookupGdp with the Briefcase estimate', () => {
     expect(metrics.lookupGdpMeasured('acme/newbie')).toBeNull();
   });
 
+  it("a guessed LLM match does not displace the model's own profile", async () => {
+    const { metrics } = await world({ 'newbie-5-4': { briefcase: 1500 } });
+    metrics.setLlmMatches({ 'acme/newbie-5.4': 'm3' });
+
+    expect(metrics.isGdpEstimated('acme/newbie-5.4')).toBe(true);
+    expect(metrics.lookupGdp('acme/newbie-5.4')).toBeCloseTo(1550, 3);
+  });
+
+  it('keeps the guessed match when the own profile cannot be estimated', async () => {
+    const { metrics } = await world({ 'newbie-5-4': { reasoning: 40 } });
+    metrics.setLlmMatches({ 'acme/newbie-5.4': 'm3' });
+
+    expect(metrics.lookupGdp('acme/newbie-5.4')).toBeCloseTo(200 + 0.9 * 920, 3);
+  });
+
   it('a measured score always wins and is not flagged', async () => {
     const { metrics } = await world({ m3: { briefcase: 1500 } });
     expect(metrics.lookupGdp('acme/m3')).toBeCloseTo(200 + 0.9 * 920, 3);

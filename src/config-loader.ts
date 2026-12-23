@@ -120,8 +120,30 @@ export function loadLayeredConfig(
 
   validateCategoryGroups(config);
   validateClassifierLaya(config);
+  validateGroupPercentages(config);
 
   return { config, sources };
+}
+
+const PCT_KEYS = ['min_gdpval_pct', 'max_gdpval_pct', 'min_score_pct'] as const;
+
+/**
+ * The pool-relative floors and caps (ADR-0040) are percentages. Anything but a
+ * number in [0, 100] would empty the group through a NaN or impossible
+ * threshold, so it is dropped. Warn, never throw.
+ */
+function validateGroupPercentages(config: Config): void {
+  for (const [name, g] of Object.entries(config.model_groups ?? {})) {
+    for (const key of PCT_KEYS) {
+      const value: unknown = g?.[key];
+      if (value === undefined) continue;
+      if (typeof value === 'number' && value >= 0 && value <= 100) continue;
+      warnLog(
+        `[router] model_groups.${name}.${key}: ${JSON.stringify(value)} is not a number from 0 to 100 — ignored`
+      );
+      delete g[key];
+    }
+  }
 }
 
 /**
