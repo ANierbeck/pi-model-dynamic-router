@@ -34,7 +34,7 @@ can use, enriched with scores and prices the router collects.
 | **Pi's model registry** (built-in catalog + your `models.json`) | The inventory of cloud models. A model is only a candidate if Pi has working credentials for its provider. | Read live from Pi |
 | **Local daemons** (Ollama, LM Studio) | Locally pulled models, with real context lengths from the daemon. The router registers Ollama models itself; the local *classifier* chain uses Ollama. | Startup scan, `/router scan` |
 | **Pricing catalogs** | Per-token prices (OpenRouter's public catalog backfills providers without a price endpoint) | Startup scan, cached |
-| **Artificial Analysis leaderboards** | The quality score **GDPval** plus per-task columns (AA-Briefcase Elo for design, an Intelligence/Omniscience/HLE blend for reasoning, SciCode/Terminal-Bench for coding) | Scraped once, cached; `/router scan` refreshes |
+| **Artificial Analysis leaderboards** | The quality score **GDPval** plus per-task columns from the AA models leaderboard (AA-Briefcase Elo for design, an Intelligence/Omniscience/HLE blend for reasoning, Terminal-Bench/FrontierCode for coding) | Scraped once, cached; `/router scan` refreshes |
 | **Probes and failures** | Which models actually answer, and which are gone | Scan-time probes (classifier models), then every failed request |
 
 Keys never pass through the router: Pi resolves credentials (including
@@ -199,8 +199,14 @@ Once the group is known, the router builds an ordered candidate list and tries
 it from the top:
 
 1. **Filters** — in a fixed order: excludes → duplicates → non-agent models →
-   quality floor → quality ceiling → price cap → context window. A model with
-   no score fails a strict floor.
+   required score column → price cap → context window → absolute quality
+   ceiling → quality floors and relative caps. A model with no score fails a
+   strict floor. A floor or cap can be a fixed number (`min_gdpval`) or a
+   percentage of the best model in the group's own pool (`min_gdpval_pct`,
+   `max_gdpval_pct`, `min_score_pct`): the pool is what is left after all the
+   steps before the floors, so a model the group would never route to cannot
+   raise the bar. With fewer than three scored models the percentage gates
+   stand down. Every configured gate applies.
 2. **Budget filter** — a provider with a configured budget that has spent its
    window's allowance drops out (off by default).
 3. **Ranking** — by the group's method (see
@@ -279,7 +285,8 @@ To override the router for one prompt, start it with `HINT: <group>` or
 | **Candidate** | A model that passed a group's filters and is on its ordered list for one request. |
 | **Classifier / chain** | What decides the category: Laya, then the local Ollama chain, then the cloud chain. |
 | **Model ref** | `provider/model-id`, as Pi names models. |
-| **GDPval** | Artificial Analysis's quality score for a model. Higher is better; the router uses it for floors and ceilings. |
+| **GDPval** | Artificial Analysis's quality score for a model. Higher is better; the router uses it for floors and ceilings, absolute or as a percentage of the pool's best. |
+| **Estimated GDPval** | The Briefcase value of a model AA has not benchmarked on GDPval-AA, put through a line fitted on the models that have both; `~score` in `/router`, never overrides a measured value (ADR-0041). |
 | **Score column** | A task-specific benchmark column (Briefcase, reasoning, coding) a group may rank by (`score_by`). |
 | **Billing tier** | How a model is paid for: free, subscription, local, pay-per-token. Ordering by it is what makes `tiered` groups cheap. Not the same as a quality band. |
 | **Quality window** | Models within 5 % of the best score count as equal; then price decides. |

@@ -7,7 +7,13 @@
  * motion; function bodies unchanged.
  */
 
+import { extractEvaluationCatalog, extractModelsPageRecords } from './aa-models-page.ts';
+import type { ModelsPageRecord } from './aa-models-page.ts';
 import { extractCapabilities } from './capabilities.ts';
+import { assessCapabilityColumns, carryOverStaleColumns } from './capability-drift.ts';
+import { buildCapabilityLevels, buildCapabilityProfiles } from './capability-columns.ts';
+import { effortKey, levelOfDisplayName } from './effort-level.ts';
+import { gdpvalLevelsFromRecords } from './gdpval-levels.ts';
 import { probeAndCache } from './classifier-cloud-probe.ts';
 import { probeLocalClassifierCandidates } from './classifier-local-probe.ts';
 import { callOllama, isOllamaAvailable } from './ollama-utils.ts';
@@ -18,7 +24,17 @@ import { isPlausibleMatch, type GdpvalEntry, matchModelsWithLLMBatched } from '.
 import { estimateOllamaModelsGdpvalAsSlugs } from './ollama-gdpval.ts';
 import { redundantAliasProviders, pruneRedundantCacheEntries } from './provider-shadow.ts';
 import { PROVIDER_MAP } from './providers.ts';
-import type { Cache, ModelCapabilities, Config } from './types.ts';
+import {
+  applyScrape,
+  DEFAULT_SCORE_RETENTION,
+  formatScrapeSummary,
+  VERSION_BUMP_RETENTION,
+  SCORE_STORES,
+  type ScoreRetentionPolicy,
+  type ScoreStoreName,
+  type ScrapeSummary,
+} from './score-store-diff.ts';
+import type { Cache, ModelCapabilities, Config, UnjoinedGdpvalRow } from './types.ts';
 import type {
   Api,
   AssistantMessage,
@@ -41,6 +57,8 @@ interface ScanRunnerDeps {
   readonly cacheManager: CacheManager;
   readonly cfg: Config;
   readonly GDPVAL_URL: string;
+  /** AA's leaderboard page: the id -> slug map the GDPval join reads (optional; fail-open). */
+  readonly LEADERBOARD_MODELS_URL?: string | undefined;
   readonly generateDynamicConfig: (force?: boolean) => Promise<void>;
   readonly MODELS_TTL: number;
   readonly saveCache: () => void;
@@ -52,10 +70,19 @@ interface ScanRunnerDeps {
  * Extraction version of the AA scraper. Bumped whenever extractGdpvalScores /
  * extractGdpvalProvenance semantics change; a cache scraped under an older
  * version forces ONE fresh scrape (needsGdpvalScrape) so the fixed extractor
- * rewrites cache.gdpval_scores WHOLESALE — existing installs otherwise keep
- * pre-fix junk keys forever (Sourcery PR #66 round: stale qwen3-8-27b: 580,
- * low-variant labelKeys, missing provenance).
+ * refreshes cache.gdpval_scores (Sourcery PR #66 round: stale qwen3-8-27b:
+ * 580, low-variant labelKeys, missing provenance). Since the 2026-12-21
+ * retention fix a scrape is applied as a diff: changed rows are overwritten
+ * at once, but a junk key the fixed extractor no longer emits is only
+ * dropped once it has aged out (applyScrape, src/score-store-diff.ts).
  *
+ *   6 — the per-effort-level stores `gdpval_levels` and `capability_levels`
+ *       (docs/adr/0039-effort-levels-in-separate-stores.md); caches stamped
+ *       earlier carry none, so one re-read fills them
+ *   5 — the identity join (docs/plans/2026-12-21-gdpval-identity-join.md):
+ *       Format B rows join through the page's pairs, AA's stable id (via
+ *       the leaderboard page) and a derived slug; negative Elo kept; the
+ *       highest variant owns a shared slug; every row is counted
  *   4 — `reasoning` capability column (Intelligence Index / Omniscience /
  *       HLE Diamond blend, owner decision 2026-10-31); caches scraped before
  *       it carry no such value, so planning would rank on the fallback
@@ -65,7 +92,7 @@ interface ScanRunnerDeps {
  *       veto, qwen3-8-27b builtin removal (Task-0 identity audit 2026-10-12)
  *   1 — original extraction (implicit for pre-version caches)
  */
-export const SCRAPE_VERSION = 4;
+export const SCRAPE_VERSION = 6;
 
 /**
  * Whether the AA scrape must (re-)run for this cache. force bypasses all
@@ -76,12 +103,241 @@ export function needsGdpvalScrape(c: Cache, force = false): boolean {
   return force || !c.gdpval_scraped || c.scrape_version !== SCRAPE_VERSION;
 }
 
+/** Paren-stripped, dash-joined key of a display name ("GLM-5.2 (max)" -> "glm-52"). */
+function labelKeyOf(displayName: string): string {
+  return displayName
+    .toLowerCase()
+    .replace(/\s*\(.*?\)\s*/g, '')
+    .trim()
+    .replace(/\s+/g, '-')
+    .replace(/[^a-z0-9-]/g, '');
+}
+
 /**
- * Extract GDPval scores from Artificial Analysis HTML
- * Tries JSON data first (modern), falls back to HTML table parsing
+ * Slug derived from a display name: drop the parenthetical, lower-case,
+ * every non-alphanumeric run (the version dot included) becomes one dash.
+ * Equals AA's slug on 130 of the 142 rows that can be checked
+ * (docs/research/2026-12-21-aa-score-sources.md), so it is a WEAK identity:
+ * callers write it fill-if-absent only.
  */
-export function extractGdpvalScores(html: string): Record<string, number> {
+export function deriveSlug(displayName: string): string {
+  return displayName
+    .toLowerCase()
+    .replace(/\s*\(.*?\)\s*/g, ' ')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+/** One row of the AA leaderboard (Format B) as the page lists it. */
+interface FormatBRow {
+  id: string;
+  displayName: string;
+  elo: number;
+  creator?: string | undefined;
+  confidenceInterval?: string | undefined;
+  releaseDate?: string | undefined;
+}
+
+/**
+ * Every Format B row of the page, highest Elo first. The page is NOT sorted
+ * (160 inversions on the 323 rows of 2026-12-21), so the "highest variant
+ * owns a shared slug" rule sorts here instead of trusting the page order.
+ * The Elo is signed: 27 small or old models score below zero.
+ */
+function readFormatBRows(normalized: string): FormatBRow[] {
+  const rows: FormatBRow[] = [];
+  const rowRe =
+    /\{"id":"([^"]+)","displayName":"([^"]+)","creator":(\{[^}]+\}),"elo":(-?[0-9.]+),"confidenceInterval":(?:"([^"]*)")?(?:,"releaseDate":"([^"]*)")?/g;
+  let m;
+  while ((m = rowRe.exec(normalized))) {
+    const elo = parseFloat(m[4]);
+    if (!Number.isFinite(elo)) continue;
+    rows.push({
+      id: m[1],
+      displayName: m[2],
+      elo,
+      creator: /"name":"([^"]+)"/.exec(m[3])?.[1],
+      confidenceInterval: m[5],
+      releaseDate: m[6],
+    });
+  }
+  return rows.sort((a, b) => b.elo - a.elo);
+}
+
+/**
+ * The slugs the page itself pairs with display names: {"slug":"glm-5-2",
+ * "name":"GLM-5.2 (max)"}. Only 81 of the 323 rows have one.
+ */
+function readPagePairs(normalized: string): Map<string, string> {
+  const pairs = new Map<string, string>();
+  const slugRe = /"slug":"([^"]+)","name":"([^"]+)"/g;
+  let m;
+  while ((m = slugRe.exec(normalized))) pairs.set(m[2], m[1]);
+  return pairs;
+}
+
+/**
+ * Stores whose size follows the join or AA's suffix vocabulary, not the
+ * payload: they shrink when rows join better or AA renames a level. Their
+ * stored rows are kept and age out; a shrink is no sign of a truncated
+ * payload, so it neither warns nor holds back the scrape stamp (a store that
+ * shrank for good would otherwise force a full re-scrape every session).
+ */
+const FOLLOWS_THE_SOURCE_SHAPE: ReadonlySet<string> = new Set([
+  'gdpval_unjoined',
+  'gdpval_levels',
+  'capability_levels',
+]);
+
+type JoinTier = 'page' | 'idMap' | 'derived';
+
+/**
+ * The join cascade for one row: the page's own pair by exact name, AA's
+ * stable id through the leaderboard page's id -> slug map, the page's pair by
+ * label key, and last a slug derived from the name. Null only when the name
+ * has no alphanumeric character at all.
+ */
+function joinRow(
+  row: FormatBRow,
+  pairs: Map<string, string>,
+  idSlug: Record<string, string>
+): { slug: string; tier: JoinTier } | null {
+  const exact = pairs.get(row.displayName);
+  if (exact) return { slug: exact, tier: 'page' };
+  if (Object.hasOwn(idSlug, row.id)) return { slug: idSlug[row.id], tier: 'idMap' };
+  const labelKey = labelKeyOf(row.displayName);
+  for (const [name, slug] of pairs) {
+    if (labelKeyOf(name) === labelKey) return { slug, tier: 'page' };
+  }
+  const derived = deriveSlug(row.displayName);
+  return derived ? { slug: derived, tier: 'derived' } : null;
+}
+
+/** How the rows of one scrape were joined (see formatJoinStats). */
+export interface GdpvalJoinStats {
+  rows: number;
+  page: number;
+  idMap: number;
+  derived: number;
+  /** Lower variants of a slug a higher row already owns, or a derived slug a real one holds. */
+  shadowed: number;
+  /** Rows no slug could be made for. */
+  dropped: number;
+}
+
+/** The one log line of a scrape's join: nothing is dropped silently. */
+export function formatJoinStats(s: GdpvalJoinStats): string {
+  return `GDPval rows ${s.rows}: ${s.page} page, ${s.idMap} id-map, ${s.derived} derived, ${s.shadowed} shadowed (lower variants), ${s.dropped} dropped`;
+}
+
+/**
+ * AA's id -> release slug records of the leaderboard page
+ * (/leaderboards/models): {"id":"<uuid>","release":{"slug":"<slug>",...}}.
+ * Fail-open: an unreadable payload yields {} and the join falls back to the
+ * page's pairs and derived slugs.
+ */
+export function extractLeaderboardIdSlugs(html: string): Record<string, string> {
+  const map: Record<string, string> = {};
+  const re = /\{"id":"([0-9a-f-]{36})","release":\{"slug":"([^"]+)"/g;
+  let m;
+  const normalized = html.replace(/\\"/g, '"');
+  while ((m = re.exec(normalized))) map[m[1]] = m[2];
+  return map;
+}
+
+/**
+ * Whether a ref already resolves to a score the groups can use. The Ollama
+ * estimate is a FALLBACK for models without one; a negative AA row (a real
+ * Elo below zero, kept so the model ranks last) does not count, because the
+ * group filter (`gdpval > 0`) drops it and nothing else would score the
+ * model.
+ */
+export function hasUsableGdpval(ref: string): boolean {
+  return (metricsModule.lookupGdpMeasured(ref) ?? 0) > 0;
+}
+
+/**
+ * AA's models leaderboard page, fetched ONCE per scan for two readers: the
+ * id -> slug map of the GDPval join and the capability columns
+ * (docs/plans/2026-12-21-capability-columns-from-models-page.md).
+ *
+ * The join falls back to page pairs and derived slugs when the map is empty;
+ * `degraded` says that this was NOT intended (URL set, but the fetch failed or
+ * the page carried no id records), so the scan neither stamps the scrape as
+ * complete nor purges rows at once. `html` is the page with its escaped quotes
+ * un-escaped, or null when the URL is unset or the fetch failed.
+ */
+async function fetchLeaderboardPage(
+  url: string | undefined
+): Promise<{ idSlug: Record<string, string>; degraded: boolean; html: string | null }> {
+  if (!url) return { idSlug: {}, degraded: false, html: null }; // switched off on purpose
+  try {
+    const res = await fetch(url, {
+      headers: { 'User-Agent': 'Mozilla/5.0' },
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const html = (await res.text()).replace(/\\"/g, '"');
+    const idSlug = extractLeaderboardIdSlugs(html);
+    if (Object.keys(idSlug).length === 0) {
+      warnLog(
+        '[scan] leaderboard page carried no id records (payload shape may have drifted); joining on page pairs and derived slugs'
+      );
+      return { idSlug, degraded: true, html };
+    }
+    return { idSlug, degraded: false, html };
+  } catch (err) {
+    warnLog(
+      `[scan] leaderboard id map unavailable (${err instanceof Error ? err.message : String(err)}); joining on page pairs and derived slugs`
+    );
+    return { idSlug: {}, degraded: true, html: null };
+  }
+}
+
+/**
+ * Extract GDPval scores from Artificial Analysis HTML, plus how the
+ * leaderboard rows were joined. Tries JSON data first (modern), falls back
+ * to HTML table parsing. `idSlug` is the leaderboard page's id -> slug map;
+ * without it the join still runs on page pairs and derived slugs.
+ */
+export function extractGdpvalRows(
+  html: string,
+  idSlug: Record<string, string> = {}
+): {
+  scores: Record<string, number>;
+  /** `slug@level` -> Elo of every row whose name states an effort level (ADR-0039). */
+  levels: Record<string, number>;
+  /**
+   * The same for rows joined by a DERIVED slug (a name, not an identifier):
+   * kept apart so a made-up slug never beats a real row or the models page.
+   */
+  derivedLevels: Record<string, number>;
+  stats: GdpvalJoinStats;
+  unjoined: Record<string, UnjoinedGdpvalRow>;
+} {
   const scores: Record<string, number> = {};
+  const levels: Record<string, number> = {};
+  const derivedLevels: Record<string, number> = {};
+  const unjoined: Record<string, UnjoinedGdpvalRow> = {};
+  const keepRaw = (row: FormatBRow, via: 'derived' | 'none', slug?: string): void => {
+    unjoined[row.id] = {
+      displayName: row.displayName,
+      creator: row.creator,
+      elo: row.elo,
+      confidenceInterval: row.confidenceInterval,
+      releaseDate: row.releaseDate,
+      via,
+      slug,
+    };
+  };
+  const stats: GdpvalJoinStats = {
+    rows: 0,
+    page: 0,
+    idMap: 0,
+    derived: 0,
+    shadowed: 0,
+    dropped: 0,
+  };
 
   // labelKey write discipline (Task-0 identity audit 2026-10-12): a
   // paren-stripped labelKey is a WEAK identity — for dot-less family names
@@ -127,74 +383,69 @@ export function extractGdpvalScores(html: string): Record<string, number> {
       scores[labelKey] = score;
   }
 
-  // Stage 2 (Format B): AA also embeds the full sorted leaderboard as
+  // Stage 2 (Format B): AA also embeds the full leaderboard as
   // {"id":"...","displayName":"Model Name","creator":{...},"elo":N,...}.
-  // No detailsUrl here — we look up the slug by matching displayName against
-  // the model-list JSON that lives in the same RSC payload:
-  //   {"slug":"glm-5-2","name":"GLM-5.2 (max)",...}
-  // We build the displayName→slug table once and reuse it for all entries.
-  // The HTML embeds JSON with HTML-escaped quotes (" → \"), so we normalise
-  // to plain JSON before parsing.
+  // No detailsUrl here, so each row is joined by joinRow (page pair, AA id,
+  // derived slug). The HTML embeds JSON with HTML-escaped quotes (" -> \"),
+  // so we normalise to plain JSON before parsing.
   const normalized = html.replace(/\\"/g, '"');
-  const slugByDisplayName = new Map<string, string>();
-  const slugRe = /"slug":"([^"]+)","name":"([^"]+)"/g;
-  let s;
-  while ((s = slugRe.exec(normalized))) {
-    slugByDisplayName.set(s[2], s[1]);
-  }
-
-  // Format B: {"id":"...","displayName":"...","creator":{...},"elo":N,...}
-  // Stop at the first closing brace so that nested creator objects don't break
-  // the regex.
-  const eloRe =
-    /\{"id":"[^"]+","displayName":"([^"]+)","creator":\{[^}]+\},"elo":([0-9.]+),"confidenceInterval":/g;
-  while ((em = eloRe.exec(normalized))) {
-    const displayName = em[1];
-    const score = parseFloat(em[2]);
-    // Look up slug: exact displayName match first, then label-key match
-    // (strips parenthetical suffix like "(max)").
-    let slug = slugByDisplayName.get(displayName);
-    if (!slug) {
-      const labelKey = displayName
-        .toLowerCase()
-        .replace(/\s*\(.*?\)\s*/g, '')
-        .trim()
-        .replace(/\s+/g, '-')
-        .replace(/[^a-z0-9-]/g, '');
-      for (const [dn, sv] of slugByDisplayName) {
-        const dnKey = dn
-          .toLowerCase()
-          .replace(/\s*\(.*?\)\s*/g, '')
-          .trim()
-          .replace(/\s+/g, '-')
-          .replace(/[^a-z0-9-]/g, '');
-        if (dnKey === labelKey) {
-          slug = sv;
-          break;
-        }
-      }
+  const pairs = readPagePairs(normalized);
+  const claimed = new Set<string>(); // slugs a real (page / id) row owns
+  const derivedClaimed = new Set<string>(); // slugs only a derived name claims
+  for (const row of readFormatBRows(normalized)) {
+    stats.rows++;
+    const joined = joinRow(row, pairs, idSlug);
+    if (!joined) {
+      stats.dropped++;
+      keepRaw(row, 'none');
+      continue;
     }
-    if (slug) {
-      scores[slug] = score; // Format B is authoritative for the full leaderboard
-      slugWritten.add(slug);
-      const labelKey = displayName
-        .toLowerCase()
-        .replace(/\s*\(.*?\)\s*/g, '')
-        .trim()
-        .replace(/\s+/g, '-')
-        .replace(/[^a-z0-9-]/g, '');
-      // B may refresh a key Format A's labelKey filled (B is authoritative),
-      // but never a slug-owned key and never twice (descending Elo → the
-      // highest variant claims the labelKey first).
-      if (
-        labelKey &&
-        labelKey !== slug &&
-        !slugWritten.has(labelKey) &&
-        !bLabelWritten.has(labelKey)
-      ) {
-        scores[labelKey] = score;
-        bLabelWritten.add(labelKey);
+    const { slug, tier } = joined;
+    // The level entry follows the row, not the slug's owner: a lower variant
+    // that the plain store shadows is exactly what the level store keeps.
+    // Rows arrive highest Elo first, so the first row of a level owns it.
+    const level = levelOfDisplayName(row.displayName);
+    if (level) {
+      const key = effortKey(slug, level);
+      const target = tier === 'derived' ? derivedLevels : levels;
+      if (!Object.hasOwn(target, key)) target[key] = row.elo;
+    }
+    if (tier === 'derived') {
+      // A derived slug is a name, not an identifier: it only fills a gap.
+      keepRaw(row, 'derived', slug);
+      if (claimed.has(slug) || derivedClaimed.has(slug) || scores[slug] !== undefined) {
+        stats.shadowed++;
+        continue;
       }
+      scores[slug] = row.elo;
+      derivedClaimed.add(slug);
+      // claimed like a written label key: a lower variant's label key
+      // (same family name) must not overwrite the higher row's score
+      bLabelWritten.add(slug);
+      stats.derived++;
+      continue;
+    }
+    // Rows arrive highest Elo first: the first real row of a slug owns it.
+    if (claimed.has(slug)) {
+      stats.shadowed++;
+      continue;
+    }
+    if (derivedClaimed.delete(slug)) stats.derived--; // a real slug beats a derived one
+    claimed.add(slug);
+    scores[slug] = row.elo; // Format B is authoritative for the full leaderboard
+    slugWritten.add(slug);
+    stats[tier]++;
+    const labelKey = labelKeyOf(row.displayName);
+    // B may refresh a key Format A's labelKey filled (B is authoritative),
+    // but never a slug-owned key and never twice (highest variant first).
+    if (
+      labelKey &&
+      labelKey !== slug &&
+      !slugWritten.has(labelKey) &&
+      !bLabelWritten.has(labelKey)
+    ) {
+      scores[labelKey] = row.elo;
+      bLabelWritten.add(labelKey);
     }
   }
 
@@ -218,13 +469,21 @@ export function extractGdpvalScores(html: string): Record<string, number> {
           }
         }
       }
-      if (Object.keys(scores).length > 0) return scores;
+      if (Object.keys(scores).length > 0) return { scores, levels, derivedLevels, stats, unjoined };
     } catch {
       /* legacy structure absent or malformed: fall through to the next source */
     }
   }
 
-  return scores;
+  return { scores, levels, derivedLevels, stats, unjoined };
+}
+
+/** Extract GDPval scores (see extractGdpvalRows for the join and its counts). */
+export function extractGdpvalScores(
+  html: string,
+  idSlug: Record<string, string> = {}
+): Record<string, number> {
+  return extractGdpvalRows(html, idSlug).scores;
 }
 
 /**
@@ -246,7 +505,8 @@ export function extractGdpvalScores(html: string): Record<string, number> {
  * {}.
  */
 export function extractGdpvalProvenance(
-  html: string
+  html: string,
+  idSlug: Record<string, string> = {}
 ): Record<string, { creator?: string; displayName?: string }> {
   const provenance: Record<string, { creator?: string; displayName?: string }> = {};
 
@@ -254,231 +514,62 @@ export function extractGdpvalProvenance(
   // score extraction.
   const normalized = html.replace(/\\"/g, '"');
 
-  // displayName → slug table (identical join to the score pipeline).
-  const slugByDisplayName = new Map<string, string>();
-  const slugRe = /"slug":"([^"]+)","name":"([^"]+)"/g;
-  let s;
-  while ((s = slugRe.exec(normalized))) slugByDisplayName.set(s[2], s[1]);
-
-  const labelKeyOf = (dn: string): string =>
-    dn
-      .toLowerCase()
-      .replace(/\s*\(.*?\)\s*/g, '')
-      .trim()
-      .replace(/\s+/g, '-')
-      .replace(/[^a-z0-9-]/g, '');
+  // The same join cascade as the score pipeline (joinRow), so a score and
+  // its provenance always sit under the same key.
+  const pairs = readPagePairs(normalized);
 
   // Format B: {"id":"...","displayName":"...","creator":{...},"elo":N,...}
   // creator.name is OPTIONAL (Sourcery PR #66 round: a row without a named
   // creator still gets its displayName stored — audits see partial
   // provenance rather than none).
-  const provRe = /\{"id":"[^"]+","displayName":"([^"]+)","creator":(\{[^}]*\}),"elo":[0-9.]+/g;
+  const provRe =
+    /\{"id":"([^"]+)","displayName":"([^"]+)","creator":(\{[^}]*\}),"elo":(-?[0-9.]+)/g;
+  const rows: Array<FormatBRow & { creator: string | undefined }> = [];
   let em;
   while ((em = provRe.exec(normalized))) {
-    const displayName = em[1];
-    const nameMatch = /"name":"([^"]+)"/.exec(em[2]);
-    const creator = nameMatch ? nameMatch[1] : undefined;
-    let slug = slugByDisplayName.get(displayName);
-    if (!slug) {
-      const labelKey = labelKeyOf(displayName);
-      for (const [dn, sv] of slugByDisplayName) {
-        if (labelKeyOf(dn) === labelKey) {
-          slug = sv;
-          break;
-        }
-      }
+    const nameMatch = /"name":"([^"]+)"/.exec(em[3]);
+    rows.push({
+      id: em[1],
+      displayName: em[2],
+      elo: parseFloat(em[4]),
+      creator: nameMatch ? nameMatch[1] : undefined,
+    });
+  }
+  // Highest Elo first: the first real row of a slug owns it, as for scores.
+  rows.sort((x, y) => y.elo - x.elo);
+
+  const claimed = new Set<string>(); // slugs a real (page / id) row owns
+  for (const row of rows) {
+    const joined = joinRow(row, pairs, idSlug);
+    if (!joined) continue;
+    const { slug, tier } = joined;
+    const record =
+      row.creator !== undefined
+        ? { creator: row.creator, displayName: row.displayName }
+        : { displayName: row.displayName };
+    if (tier === 'derived') {
+      // A derived slug only fills a gap, as for scores.
+      if (!claimed.has(slug) && provenance[slug] === undefined) provenance[slug] = record;
+      continue;
     }
-    if (slug) {
-      // Unconditional slug write — the slug IS this row, and it must be able
-      // to reclaim a key an earlier variant's labelKey claimed (same
-      // discipline as the score pipeline's slugWritten set).
-      provenance[slug] = creator !== undefined ? { creator, displayName } : { displayName };
-      // Also cover the dot-less labelKey twin (Sourcery PR #66 round): the
-      // score pipeline serves refs that resolve to the labelKey spelling
-      // (claude-opus-55), so provenance must exist under it too.
-      // Fill-if-absent over descending-Elo rows keeps the labelKey pointing
-      // at the HIGHEST variant — the same row whose score the labelKey
-      // carries under the fixed labelKey write discipline.
-      const labelKey = labelKeyOf(displayName);
-      if (labelKey && labelKey !== slug && provenance[labelKey] === undefined) {
-        provenance[labelKey] = creator !== undefined ? { creator, displayName } : { displayName };
-      }
+    if (claimed.has(slug)) continue;
+    claimed.add(slug);
+    // The slug IS this row: it reclaims a key an earlier labelKey (or a
+    // derived slug) filled, as the score pipeline's slugWritten set does.
+    provenance[slug] = record;
+    // Also cover the dot-less labelKey twin (Sourcery PR #66 round): the
+    // score pipeline serves refs that resolve to the labelKey spelling
+    // (claude-opus-55), so provenance must exist under it too.
+    // Fill-if-absent over highest-first rows keeps the labelKey pointing at
+    // the HIGHEST variant — the same row whose score the labelKey carries
+    // under the fixed labelKey write discipline.
+    const labelKey = labelKeyOf(row.displayName);
+    if (labelKey && labelKey !== slug && provenance[labelKey] === undefined) {
+      provenance[labelKey] = record;
     }
   }
 
   return provenance;
-}
-
-/**
- * Extract per-model capability profiles from the SAME Artificial Analysis
- * payload the gdpval parser reads (ADR-0023 round 2, plan
- * docs/plans/2026-10-04-aa-multi-benchmark-sourcing.md — the payload
- * carries every benchmark column per model; the legacy parser keeps one
- * field and discards the rest).
- *
- * Columns extracted:
- *   briefcase — AA-Briefcase Elo (agentic knowledge work; Elo scale, used
- *               as-is — the natural planning score)
- *   coding    — 3000 * max(scicode, terminalBench40). The raw columns are
- *               0–1 percentages; the monotonic blend only feeds
- *               intra-group ordering (floors/caps stay on GDPval), so the
- *               absolute calibration never meets a gate.
- *
- * Chunk-parse: each leaderboard entry ("{"id":"…","displayName":"…",
- * "creator":{…}" up to the next entry start) is processed in isolation so
- * fields are never paired ACROSS entries — an entry with scicode but no
- * briefcaseElo keeps its coding score and gets no briefcase. Entries with
- * no capability fields produce no profile. Fail-closed: an unrecognized
- * payload yields {} (callers fall back to gdpval).
- *
- * EXPORTED at module level (unlike the closure-bound extractGdpvalScores,
- * which is mirrored in test/aa-gdpval-scrape.test.ts and can drift) — the
- * tests import this real implementation.
- *
- * Two payload stages (the page ships both shapes depending on route/era):
- *   - legacy: displayName-keyed leaderboard chunks (id/displayName/creator),
- *     slug resolved via the displayName→slug table,
- *   - 2026-10-13+: `initialModels` records that carry their own slug
- *     (id/slug/name/creator — the capability columns moved here; the
- *     legacy stage matches nothing on the live page).
- * Provider/creator objects share the {"id","slug","name"} prefix with model
- * records and are excluded by the field that follows "name".
- */
-export function extractCapabilityProfiles(html: string): NonNullable<Cache['capability_profiles']> {
-  const profiles: NonNullable<Cache['capability_profiles']> = {};
-
-  // displayName → slug table from the same RSC payload (identical to the
-  // legacy Format-B mapping, which is proven against the live page).
-  const slugByDisplayName = new Map<string, string>();
-  const slugRe = /"slug":"([^"]+)","name":"([^"]+)"/g;
-  let s: RegExpExecArray | null;
-  while ((s = slugRe.exec(html))) slugByDisplayName.set(s[2], s[1]);
-
-  const labelKeyOf = (dn: string): string =>
-    dn
-      .toLowerCase()
-      .replace(/\s*\(.*?\)\s*/g, '')
-      .trim()
-      .replace(/\s+/g, '-')
-      .replace(/[^a-z0-9-]/g, '');
-
-  // One chunk per entry: displayName + everything after creator{} up to the
-  // next entry start (or end of payload).
-  const entryRe =
-    /\{"id":"[^"]+","displayName":"([^"]+)","creator":\{[^}]+\}([\s\S]*?)(?=\{"id":"[^"]+","displayName":|$)/g;
-  let em: RegExpExecArray | null;
-  while ((em = entryRe.exec(html))) {
-    const displayName = em[1];
-    const slug = slugByDisplayName.get(displayName) ?? labelKeyOf(displayName);
-    if (!slug) continue;
-    const chunk = em[2];
-
-    const profile: { gdpval?: number; briefcase?: number; coding?: number } = {};
-
-    const bc = /"briefcaseElo":([0-9.]+)/.exec(chunk);
-    if (bc) {
-      const briefcase = parseFloat(bc[1]);
-      if (Number.isFinite(briefcase)) profile.briefcase = briefcase;
-    }
-
-    const pct = (field: string): number | null => {
-      const m = new RegExp(`"${field}":(null|[0-9.]+)`).exec(chunk);
-      if (!m || m[1] === 'null') return null;
-      const v = parseFloat(m[1]);
-      return Number.isFinite(v) ? v : null;
-    };
-    const scicode = pct('scicode');
-    const terminalBench40 = pct('terminalBench40');
-    if (scicode !== null || terminalBench40 !== null) {
-      const best = Math.max(scicode ?? 0, terminalBench40 ?? 0);
-      // Round to 2 decimals — 3000 * 0.55 is 1650.0000000000002 in IEEE754;
-      // determinism matters because these values cross process boundaries
-      // (cache JSON) and are compared in tests.
-      if (best > 0) profile.coding = Math.round(3000 * best * 100) / 100;
-    }
-
-    if (Object.keys(profile).length) profiles[slug] = profile;
-  }
-
-  // Stage 2 (2026-10-13 shape): the live page moved the capability columns
-  // out of the displayName-keyed leaderboard into an `initialModels` array
-  // whose records carry their own slug — better identity than the legacy
-  // displayName table. The old entryRe matches nothing on the live
-  // page (0 profiles, scan log 'AA payload shape may have drifted'), so this
-  // stage is the one that matters; the legacy stage above stays for older
-  // payload variants. Stage 2 writes last, so its values win on conflicts.
-  //
-  // Record heads vs nested creator/provider objects (both share the
-  // {"id","slug","name"} prefix): providers/creators continue with
-  // "color" after "name" — they are NOT record heads and are absorbed
-  // harmlessly (no capability fields there). ANY OTHER field after "name" —
-  // including identifiers this code does not know yet — IS a record head
-  // and bounds the chunk: a future AA field must not let one record's
-  // capabilities leak into the PREVIOUS record's chunk (silent score
-  // misattribution, Sourcery PR #69; missing data → gdpval fallback beats
-  // wrong data). Chunks therefore never run past a model-shaped record.
-  const modelRecRe = new RegExp(
-    String.raw`\{"id":"[0-9a-f-]{36}","slug":"([^"]+)","name":"[^"]+","(?!color")([a-zA-Z]+)"([\s\S]*?)` +
-      String.raw`(?=\{"id":"[0-9a-f-]{36}","slug":"[^"]+","name":"[^"]+","(?!color")[a-zA-Z]+"|$)`,
-    'g'
-  );
-  let mr: RegExpExecArray | null;
-  while ((mr = modelRecRe.exec(html))) {
-    const slug = mr[1];
-    const chunk = mr[3];
-    const profile: { briefcase?: number; coding?: number; reasoning?: number } = {};
-
-    const bc = /"briefcaseElo":([0-9.]+)/.exec(chunk);
-    if (bc) {
-      const briefcase = parseFloat(bc[1]);
-      if (Number.isFinite(briefcase)) profile.briefcase = briefcase;
-    }
-
-    const pct = (field: string): number | null => {
-      const m = new RegExp(`"${field}":(null|-?[0-9.]+)`).exec(chunk);
-      if (!m || m[1] === 'null') return null;
-      const v = parseFloat(m[1]);
-      return Number.isFinite(v) ? v : null;
-    };
-
-    // reasoning = equal thirds of the AA Intelligence Index (0-100), the
-    // Omniscience index (accuracy net of hallucination, can be negative) and
-    // HLE Diamond (0-1, scaled to 0-100) — owner decision 2026-10-31. All
-    // three or nothing: a partial mean would put a model on the column with
-    // evidence the others were measured on (missing data beats wrong data,
-    // Sourcery PR #69). Each field occurs once per record in the live payload
-    // (checked on the 2026-10-31 scrape, 27/27 records). Rounded to two
-    // decimals like the coding blend — the value crosses the cache JSON
-    // boundary and is compared in tests.
-    const intelligence = pct('intelligenceIndex');
-    const omniscience = pct('omniscience');
-    const hleDiamond = pct('hleDiamond');
-    if (intelligence !== null && omniscience !== null && hleDiamond !== null) {
-      profile.reasoning =
-        Math.round(((intelligence + omniscience + 100 * hleDiamond) / 3) * 100) / 100;
-    }
-
-    const scicode = pct('scicode');
-    const terminalBench40 = pct('terminalBench40');
-    if (scicode !== null || terminalBench40 !== null) {
-      const best = Math.max(scicode ?? 0, terminalBench40 ?? 0);
-      // A measured 0 is DATA, not absence (Sourcery PR #69): coding 0 ranks
-      // the model last on the column; dropping it would silently fall back
-      // to the gdpval proxy and rank a 0% bench model ABOVE measured peers.
-      // Same 2-decimal rounding as the legacy stage — determinism across
-      // process boundaries (cache JSON, tests).
-      profile.coding = Math.round(3000 * best * 100) / 100;
-    }
-
-    // Per-field merge over the legacy profile (Sourcery PR #69): Stage 2's
-    // identity (own slug) wins per field, but fields the Stage-2 record does
-    // not carry survive from the legacy stage — both read the SAME payload,
-    // so a merge can never retain fields the current payload dropped.
-    if (Object.keys(profile).length) {
-      profiles[slug] = { ...profiles[slug], ...profile };
-    }
-  }
-  return profiles;
 }
 
 export interface ScanRunner {
@@ -531,6 +622,11 @@ export function probeCompleteSimple(
   return (model, ctx, options) => runtime.completeSimple?.(model, ctx, options);
 }
 
+/** A copy of `rows` without the given keys. */
+function withoutKeys<T>(rows: Record<string, T> | undefined, drop: Set<string>): Record<string, T> {
+  return Object.fromEntries(Object.entries(rows ?? {}).filter(([k]) => !drop.has(k)));
+}
+
 export function createScanRunner(rt: ScanRunnerDeps): ScanRunner {
   // ── Helpers ────────────────────────────────────────────────────────────
 
@@ -540,7 +636,7 @@ export function createScanRunner(rt: ScanRunnerDeps): ScanRunner {
     if (!allModelRefs.length || Object.keys(gdpval).length === 0) return;
 
     // Only ask the LLM about models the first two tiers can't resolve.
-    const unscored = allModelRefs.filter((ref) => metricsModule.lookupGdp(ref) === null);
+    const unscored = allModelRefs.filter((ref) => metricsModule.lookupGdpMeasured(ref) === null);
     if (!unscored.length) return;
 
     // Serve from cache first (avoid repeat LLM calls for the same models).
@@ -651,6 +747,87 @@ export function createScanRunner(rt: ScanRunnerDeps): ScanRunner {
   }
 
   /**
+   * Applies one AA scrape to the score stores as a diff
+   * (docs/plans/2026-12-21-score-store-retention.md): added/changed rows
+   * apply, missing rows are kept until they age out, a shrunken store is
+   * partial and drops nothing. Saves one rollback copy of the previous
+   * stores first when the scrape changes or drops rows, and persists the
+   * diff summary for /router status. Stores the scrape did not deliver at
+   * all stay untouched (an empty extraction is a no-op, as before).
+   */
+  function applyScoreScrape(
+    scraped: Partial<Record<ScoreStoreName, Record<string, unknown>>>,
+    policy: ScoreRetentionPolicy
+  ): {
+    anyPartial: boolean;
+  } {
+    const now = new Date();
+    // Ollama estimates are regenerated by every model scan and are not AA rows:
+    // they leave the stored set here instead of aging next to real rows, where
+    // an aged estimate can shadow a real AA row (Task-0 audit 2026-10-12).
+    const estimated = new Set(rt.cache.gdpval_estimated ?? []);
+    const stores = rt.cache as Record<ScoreStoreName, Record<string, unknown> | undefined>;
+    const results = SCORE_STORES.flatMap((name) => {
+      const rows = scraped[name];
+      if (!rows) return [];
+      return [
+        {
+          name,
+          result: applyScrape(
+            name === 'gdpval_scores' ? withoutKeys(stores[name], estimated) : stores[name],
+            rows,
+            rt.cache.score_last_seen?.[name],
+            now,
+            policy
+          ),
+        },
+      ];
+    });
+    if (results.length === 0) return { anyPartial: false };
+
+    if (results.some(({ result: r }) => r.summary.changed > 0 || r.summary.dropped > 0)) {
+      try {
+        rt.cacheManager.saveScoreRollback({
+          at: now.toISOString(),
+          stores: Object.fromEntries(SCORE_STORES.map((name) => [name, stores[name] ?? {}])),
+        });
+      } catch (err) {
+        // The copy is a convenience; it must never block the scrape.
+        warnLog(
+          `[scan] Could not save the score rollback copy (${err instanceof Error ? err.message : textOf(err)})`
+        );
+      }
+    }
+
+    const summary: ScrapeSummary = { at: now.toISOString(), stores: {} };
+    const lastSeen = { ...(rt.cache.score_last_seen ?? {}) };
+    for (const { name, result } of results) {
+      (stores as Record<ScoreStoreName, unknown>)[name] = result.next;
+      lastSeen[name] = result.lastSeen;
+      summary.stores[name] = result.summary;
+      const s = result.summary;
+      // The raw store follows the JOIN, not the payload: it shrinks when the
+      // join improves, which is no sign of a drifted payload.
+      if (s.partial && !FOLLOWS_THE_SOURCE_SHAPE.has(name)) {
+        warnLog(
+          `[scan] AA payload shrank for ${name}: ${s.stored} stored -> ${s.scraped} scraped; kept the stored rows`
+        );
+      }
+    }
+    rt.cache.score_last_seen = lastSeen;
+    if (scraped.gdpval_scores) rt.cache.gdpval_estimated = [];
+    rt.cache.score_scrape_last = summary;
+    routerLog(`[scan] ${formatScrapeSummary(summary)}`);
+    // The raw store follows the JOIN, not the payload: it shrinks when rows
+    // join better, which is no sign of a truncated payload.
+    return {
+      anyPartial: results.some(
+        ({ name, result: r }) => !FOLLOWS_THE_SOURCE_SHAPE.has(name) && r.summary.partial
+      ),
+    };
+  }
+
+  /**
    * Discovers all available models across providers and scrapes GDPval scores.
    *
    * RESPONSIBILITY: populate `cache.available_models` (the router's own
@@ -711,26 +888,61 @@ export function createScanRunner(rt: ScanRunnerDeps): ScanRunner {
             signal: AbortSignal.timeout(30_000),
           });
           const html = await res.text().then((h) => h.replace(/\\"/g, '"'));
-          const scores = extractGdpvalScores(html);
+          // One more request per scan: AA's leaderboard page maps the stable
+          // row id to its release slug (docs/plans/2026-12-21-gdpval-
+          // identity-join.md) and carries the capability columns. Fail-open
+          // — without the map the join still runs on the page's pairs and
+          // derived slugs.
+          const {
+            idSlug,
+            degraded: idMapDegraded,
+            html: modelsPageHtml,
+          } = await fetchLeaderboardPage(rt.LEADERBOARD_MODELS_URL);
+          const {
+            scores,
+            levels: pageLevels,
+            derivedLevels: pageDerivedLevels,
+            stats: joinStats,
+            unjoined,
+          } = extractGdpvalRows(html, idSlug);
+          routerLog(`[scan] ${formatJoinStats(joinStats)}`);
 
-          // ADR-0023 round 2: the SAME payload carries the per-benchmark
-          // capability columns (briefcaseElo, scicode, terminalBench40 —
-          // ~180/~90 occurrences verified 2026-10-04). Extract them for
-          // task-type-aware group scoring (Group.score_by). Additive merge:
-          // a failed/partial extraction keeps whatever the cache already
-          // had; the profiles never gate anything on their own (missing
-          // column = gdpval fallback). No new fetch, no new TTL — the
-          // existing gdpval_scraped flag covers this fetch.
+          // ADR-0023 round 2: the per-benchmark capability columns for
+          // task-type-aware group scoring (Group.score_by). Since 2026-12-21
+          // they come from the models page (the GDPval page lost the
+          // fields), per effort variant, built by buildCapabilityProfiles.
+          // Additive merge: a failed/partial extraction keeps whatever the
+          // cache already had; the profiles never gate anything on their
+          // own (missing column = gdpval fallback). No new fetch, no new TTL
+          // — the existing gdpval_scraped flag covers this fetch.
+          // All score stores are applied as a DIFF against what is stored
+          // (applyScoreScrape below, docs/plans/2026-12-21-score-store-
+          // retention.md): rows the scrape lacks are kept until they age
+          // out, and a shrunken payload drops nothing.
+          const scraped: Partial<Record<ScoreStoreName, Record<string, unknown>>> = {};
           let capabilityScrapeFresh = false;
+          let scrapedProfiles: NonNullable<Cache['capability_profiles']> = {};
+          let modelsRecords: ModelsPageRecord[] = [];
           try {
-            const profiles = extractCapabilityProfiles(html);
+            const catalog = modelsPageHtml === null ? {} : extractEvaluationCatalog(modelsPageHtml);
+            if (modelsPageHtml !== null) modelsRecords = extractModelsPageRecords(modelsPageHtml);
+            const profiles =
+              modelsPageHtml === null ? {} : buildCapabilityProfiles(modelsRecords, catalog);
+            scrapedProfiles = profiles;
+            // The same records per effort level (ADR-0039). Its own record:
+            // the drift alarm below and the stale-column carry-over judge the
+            // plain profiles only.
+            const capabilityLevels =
+              modelsPageHtml === null ? {} : buildCapabilityLevels(modelsRecords, catalog);
+            if (Object.keys(capabilityLevels).length) {
+              scraped.capability_levels = capabilityLevels;
+            } else if (Object.keys(profiles).length) {
+              routerLog(
+                '[scan] Models page built capability profiles but no capability level entries - the effort-level suffixes may have drifted'
+              );
+            }
             if (Object.keys(profiles).length) {
-              // REPLACE, not merge (Sourcery PR #69): models the latest
-              // scrape dropped must not linger with stale capability scores
-              // in the cache or the in-memory mirror — same rationale as
-              // gdpval_provenance in the PR #66 round.
-              rt.cache.capability_profiles = profiles;
-              metricsModule.setCache(rt.cache);
+              scraped.capability_profiles = profiles;
               // Fresh only when the reasoning column arrived: profiles that
               // carry briefcase/coding alone would stamp SCRAPE_VERSION and
               // pin a cache without reasoning values for the whole TTL
@@ -746,7 +958,7 @@ export function createScanRunner(rt: ScanRunnerDeps): ScanRunner {
               }
             } else {
               routerLog(
-                '[scan] No capability profiles extracted - AA payload shape may have drifted'
+                '[scan] No capability profiles extracted - check the models page (leaderboard_models_url): unset, unreachable or its payload shape may have drifted'
               );
             }
           } catch {
@@ -756,15 +968,12 @@ export function createScanRunner(rt: ScanRunnerDeps): ScanRunner {
 
           // Task-0 identity audit (2026-10-12): persist the scrape's
           // provenance (creator + displayName per slug) so identity audits
-          // can attribute score rows to vendors offline. Additive merge,
-          // same lifecycle as capability_profiles; never gates routing.
+          // can attribute score rows to vendors offline. Same lifecycle as
+          // capability_profiles; never gates routing.
           try {
-            const provenance = extractGdpvalProvenance(html);
+            const provenance = extractGdpvalProvenance(html, idSlug);
             if (Object.keys(provenance).length) {
-              // REPLACE, not merge: rows the latest scrape dropped must
-              // not linger as stale audit data (Sourcery PR #66 round).
-              rt.cache.gdpval_provenance = provenance;
-              metricsModule.setCache(rt.cache);
+              scraped.gdpval_provenance = provenance;
             } else {
               routerLog(
                 '[scan] No gdpval provenance extracted - AA payload shape may have drifted'
@@ -775,21 +984,82 @@ export function createScanRunner(rt: ScanRunnerDeps): ScanRunner {
             // gdpval scrape either.
           }
 
-          if (Object.keys(scores).length) {
-            metricsModule.setGdpval(scores);
-            rt.cache.gdpval_scores = metricsModule.getGdpval();
+          if (Object.keys(scores).length) scraped.gdpval_scores = scores;
+          if (Object.keys(unjoined).length) scraped.gdpval_unjoined = unjoined;
+          // GDPval per effort level (ADR-0039): the GDPval page's own rows,
+          // gaps filled from the models page (same values where both carry a
+          // variant: 152 of 152 compared). A separate record — the plain
+          // store above keeps the highest variant and no @ key.
+          // Precedence: a real page row, then the models page (AA's own slug),
+          // then a slug derived from a display name (a weak identity).
+          const levels = {
+            ...pageDerivedLevels,
+            ...gdpvalLevelsFromRecords(modelsRecords),
+            ...pageLevels,
+          };
+          if (Object.keys(levels).length) scraped.gdpval_levels = levels;
+          // The first scrape under a new SCRAPE_VERSION comes from a FIXED
+          // extractor: rows it no longer emits go at once (junk keys, wrong
+          // variants); a cache that was never stamped keeps the aging.
+          // A degraded id map (fetch failed, page drifted) is the weaker join:
+          // it must not purge rows stored under real id-map slugs either.
+          const versionBump =
+            !idMapDegraded &&
+            rt.cache.scrape_version !== undefined &&
+            rt.cache.scrape_version !== SCRAPE_VERSION;
+          // Drift alarm (docs/plans/2026-12-21-capability-columns-from-models-
+          // page.md, solution 4): judge what THIS scrape delivered, BEFORE the
+          // diff applies it. The retention is per row — a scraped profile
+          // replaces the stored one whole — so a stale column's stored values
+          // are carried into the scraped profiles first, or they would vanish
+          // from every slug the page still delivers. Skipped while the models
+          // page is switched off on purpose (no URL): that is no drift.
+          if (rt.LEADERBOARD_MODELS_URL) {
+            const drift = assessCapabilityColumns(
+              scrapedProfiles,
+              rt.cache.capability_column_fill,
+              new Date().toISOString()
+            );
+            rt.cache.capability_column_fill = drift.next;
+            for (const warning of drift.warnings) warnLog(warning);
+            for (const notice of drift.notices) routerLog(notice);
+            if (scraped.capability_profiles) {
+              scraped.capability_profiles = carryOverStaleColumns(
+                scraped.capability_profiles as NonNullable<Cache['capability_profiles']>,
+                drift.next,
+                rt.cache.capability_profiles
+              );
+            }
+          }
+          const { anyPartial } = applyScoreScrape(
+            scraped,
+            versionBump ? VERSION_BUMP_RETENTION : DEFAULT_SCORE_RETENTION
+          );
+          if (scraped.gdpval_scores) {
+            metricsModule.setGdpval(rt.cache.gdpval_scores ?? {});
             rt.cache.gdpval_scraped = true;
             // Stamp the version only when the capability extraction produced
             // profiles (Sourcery PR #69): scores parsing while capabilities
             // come back empty must not pin empty capability data for the
             // cache TTL — unstamped, needsGdpvalScrape retries the whole
-            // scrape on the next scan instead.
-            if (capabilityScrapeFresh) {
+            // scrape on the next scan instead. A partial store (the payload
+            // shrank) and a degraded id map stay unstamped for the same
+            // reason: the next scan retries the full join.
+            // A models page switched off on purpose (no URL) cannot deliver
+            // profiles, so it does not hold the stamp back.
+            if (
+              (capabilityScrapeFresh || !rt.LEADERBOARD_MODELS_URL) &&
+              !anyPartial &&
+              !idMapDegraded
+            ) {
               rt.cache.scrape_version = SCRAPE_VERSION;
             }
           } else {
             routerLog('[scan] No GDPval scores extracted - table regex may be outdated');
           }
+          // Mirror the applied stores (and re-merge gdpval_builtin over the
+          // scores) into the metrics module the routing reads.
+          if (Object.keys(scraped).length) metricsModule.setCache(rt.cache);
         } catch (err) {
           /* scrape failed, use builtins */
           warnLog(
@@ -858,7 +1128,7 @@ export function createScanRunner(rt: ScanRunnerDeps): ScanRunner {
           // qwen3-8-27b: 812 shadowed AA rows at 1071-1381).
           const ollamaGdpvalEstimates = estimateOllamaModelsGdpvalAsSlugs(
             ollamaModelNames,
-            (ref) => metricsModule.lookupGdp(ref) !== null
+            hasUsableGdpval
           );
 
           // B1 (setup-independent Ollama capabilities): for each Ollama model,
@@ -908,7 +1178,11 @@ export function createScanRunner(rt: ScanRunnerDeps): ScanRunner {
             rt.cache.gdpval_scores = rt.cache.gdpval_scores ?? {};
             for (const [slug, score] of Object.entries(ollamaGdpvalEstimates)) {
               // Don't overwrite an existing authoritative score
-              rt.cache.gdpval_scores[slug] ??= score;
+              if (rt.cache.gdpval_scores[slug] === undefined) {
+                rt.cache.gdpval_scores[slug] = score;
+                // Recorded so a score scrape removes it instead of aging it.
+                (rt.cache.gdpval_estimated ??= []).push(slug);
+              }
             }
             // A2: this only mutated cache.gdpval_scores, NOT metrics.ts's
             // in-memory `gdpval` map that lookupGdp()/resolveSlug() actually

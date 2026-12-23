@@ -1,10 +1,9 @@
 // /router laya (status) and /router laya install (confirmed-step wizard).
 // Plan: docs/plans/2026-11-17-router-laya-install-command.md
 //
-// The wizard is tested with injected fakes: the real installer cannot download
-// an unpublished release, and a test must never touch the network. The handler
-// tests run through the real /router path with the shipped manifest, which is
-// unpublished, so they prove the refusal without any download.
+// The wizard is tested with injected fakes, including an unpublished offer,
+// and no test touches the network. The real-handler tests use the shipped,
+// published manifest and decline before any download.
 
 import { describe, it, expect, vi } from 'vitest';
 import * as fs from 'node:fs';

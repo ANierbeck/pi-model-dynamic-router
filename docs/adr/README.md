@@ -65,3 +65,7 @@ Each ADR is a numbered file: `NNNN-title-in-kebab-case.md`, containing:
 - [0035 — An installed Laya leads the classifier chain; without it the standard chain runs (accepted)](0035-installed-laya-leads.md)
 - [0036 — Laya has no confidence gate by default (accepted)](0036-laya-no-confidence-gate.md)
 - [0037 — Drop the `<group>:use-static` variant and the keyword static classifier (accepted)](0037-drop-static-classifier-and-use-static-variant.md)
+- [0038 — The effort level is a scoring dimension of one model identity, and the persisted group list stays level-independent (accepted)](0038-effort-level-as-scoring-dimension.md)
+- [0039 — Effort-level values live in their own stores, not next to the plain keys (accepted)](0039-effort-levels-in-separate-stores.md)
+- [0040 — Group floors and caps can be relative to the scored pool (accepted)](0040-group-floors-relative-to-the-pool.md)
+- [0041 — A model without a GDPval row gets an estimate from its Briefcase column (accepted)](0041-estimate-gdpval-from-the-briefcase-column.md)

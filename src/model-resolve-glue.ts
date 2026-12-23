@@ -5,7 +5,7 @@
  */
 
 import * as metricsModule from './metrics.ts';
-import type { Cache, GroupPool, Metrics } from './types.ts';
+import type { Cache, GroupPool, GroupResolution, Metrics } from './types.ts';
 import type { DiscoveryManager } from './discovery.ts';
 import type { Router } from './routing.ts';
 
@@ -35,11 +35,8 @@ interface ModelResolveGlueDeps {
 }
 
 export interface ModelResolveGlue {
-  resolve: (
-    name: string,
-    opts?: { logPool?: boolean }
-  ) => { selected: string; candidates: string[] } | null;
-  resolveForStream: (name: string) => { selected: string; candidates: string[] } | null;
+  resolve: (name: string, opts?: { logPool?: boolean }) => GroupResolution | null;
+  resolveForStream: (name: string) => GroupResolution | null;
   detectGroup: (ref: string) => string | null;
   fmtModel: (ref: string, i: number, sel: boolean) => string;
   getTopModels: (
@@ -59,10 +56,7 @@ export function createModelResolveGlue(d: ModelResolveGlueDeps): ModelResolveGlu
     return d.router.allDiscoveredRefs();
   }
 
-  function resolve(
-    name: string,
-    opts?: { logPool?: boolean }
-  ): { selected: string; candidates: string[] } | null {
+  function resolve(name: string, opts?: { logPool?: boolean }): GroupResolution | null {
     const res = d.router.resolve(name);
     if (res?.pool && opts?.logPool) d.logPool?.(res.pool);
     return res;
@@ -74,7 +68,7 @@ export function createModelResolveGlue(d: ModelResolveGlueDeps): ModelResolveGlu
    * resolve more than one group (target, then fallback groups), so one turn
    * can carry several pool records — the pool replay keys on proc + group +
    * timestamp. */
-  function resolveForStream(name: string): { selected: string; candidates: string[] } | null {
+  function resolveForStream(name: string): GroupResolution | null {
     return resolve(name, { logPool: true });
   }
 

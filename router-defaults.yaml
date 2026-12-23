@@ -3,6 +3,9 @@
 
 # GDPval scraping
 gdpval_url: "https://artificialanalysis.ai/evaluations/gdpval-aa"
+# AA leaderboard page: its id -> release.slug records join the GDPval rows the
+# GDPval page itself carries no slug for (docs/plans/2026-12-21-gdpval-identity-join.md).
+leaderboard_models_url: "https://artificialanalysis.ai/leaderboards/models"
 
 # Rate-limit backoff schedule (minutes, converted to ms at runtime)
 backoff_minutes: [1, 2, 4, 8, 16, 32, 64, 90]

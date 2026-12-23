@@ -194,11 +194,13 @@ local and cloud legs, the decision log) and the integration keys are listed in
 | `method` | Ranking method: `best`, `min_cost`, `min_cost_if_all_priced`, `min_latency`, `max_throughput`, `max_gdpval`, `tiered`, `roundrobin`, `billing_preference`, `dynamic` (the classifier group) or `pipeline`. |
 | `pipeline` | With `method: "pipeline"`: ordered steps `{ "method": …, "top_k": … }`, each applied to the output of the step before. |
 | `top_k` | Keep only the first N candidates after the method. |
-| `min_gdpval_pct` | Quality floor as a percentage of the best GDPval in the pool. |
+| `min_gdpval_pct` | Quality floor as a percentage of the best GDPval in the group's eligible pool (after the exclude, cost, context and absolute-cap gates). Independent of `min_gdpval`: both apply when both are set. Stands down with fewer than 3 scored models or a non-positive best value. Live and `/router` only — the persisted list applies no pct gate (ADR-0040). |
 | `max_gdpval` | Quality ceiling: models with a higher GDPval are excluded. Unscored models fail a positive cap. |
+| `max_gdpval_pct` | Quality ceiling as a percentage of the pool's best GDPval; same pool, stand-down and live-only rules as `min_gdpval_pct`. |
 | `score_by` | Column that ranks inside this group: `gdpval` (default), `briefcase`, `coding` or `reasoning`. Floors and caps still use GDPval. |
 | `require_score_column` | `true` drops models with no value in the `score_by` column. The gate stands down while no model has the column. |
 | `min_score` | Minimum value in the `score_by` column; models without a value fail. |
+| `min_score_pct` | Minimum value in the `score_by` column as a percentage of the pool's best value in it; same pool, stand-down and live-only rules as `min_gdpval_pct`. |
 | `max_cost` | Cost cap in the ranking's cost unit (input list price per million tokens for pay-per-token models). `0` admits only local and genuinely free models. |
 | `max_cost_per_m` | Cap on the input price in dollars per million tokens. Local and free token-based models always pass. |
 | `min_context_length` | Minimum context window in tokens; unknown windows fail. |

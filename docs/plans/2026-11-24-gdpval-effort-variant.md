@@ -1,5 +1,7 @@
 # Scraped GDPval: the effort variant follows Pi's thinking level; drop the stale opus-5-5 builtin
 
+> **Superseded by [`2026-12-21-effort-aware-benchmark.md`](2026-12-21-effort-aware-benchmark.md)** (2026-12-21). Its premise — the bare AA slug carries the Low variant — no longer holds since the identity join (PR #253) gives the slug to the highest variant. Its builtin part (the stale `claude-opus-5-5` value) is covered by [`2026-12-21-builtin-scores-vs-current-aa.md`](2026-12-21-builtin-scores-vs-current-aa.md). Kept as history.
+
 **Status:** proposed — 2026-11-24.
 
 **Verified against:** `main` @ `d29f01c`; `dist/.cache/scan-cache.json`

@@ -1,6 +1,6 @@
 # `/router fresh` in a busy session
 
-**Status:** done — 2026-11-21. Owner decision on open decision 1: wait for
+**Status:** done — 2026-11-21; merged in PR #208 (`7ce2502`). Owner decision on open decision 1: wait for
 the running turn in up to three waits, then interrupt it. All three steps
 implemented and tested red-first.
 
@@ -52,16 +52,16 @@ it repeats.
 
 ## Steps (red first, AGENTS §4)
 
-- [ ] Test: `/router fresh` while streaming does not call `compact` before the
+- [x] Test: `/router fresh` while streaming does not call `compact` before the
   turn ends. Red against the current code, which compacts at once. Then
   implement the wait.
-- [ ] Test: a handoff that ended in the skeleton says so in the notice. Red
+- [x] Test: a handoff that ended in the skeleton says so in the notice. Red
   first, then implement.
-- [ ] Test: the same reason does not re-fire the hint after the cooldown. Red
+- [x] Test: the same reason does not re-fire the hint after the cooldown. Red
   first (the current code re-fires), then implement.
-- [ ] CHANGELOG entry; no config key change, so the generated reference is
+- [x] CHANGELOG entry; no config key change, so the generated reference is
   unchanged.
-- [ ] Gates: `npx tsc --noEmit`, `npm run lint`, `npx vitest run`,
+- [x] Gates: `npx tsc --noEmit`, `npm run lint`, `npx vitest run`,
   `npm run test:coverage` with thresholds unchanged.
 
 ## Open decisions

@@ -34,17 +34,32 @@ const gdpOnly = (gdp: Record<string, number>): GroupFilterLookups => ({
 
 const mkRouter = (): Router => new Router(CFG, {} as never, new Map() as never);
 
-describe('min_gdpval_pct on a pool whose maximum is 0 (1047)', () => {
-  it('drops an unscored ref: the threshold is 0 and a missing score is not 0', () => {
+describe('min_gdpval_pct on a pool whose best value is 0 (1047)', () => {
+  // Since ADR-0040 a non-positive best value stands the pct gates down: the
+  // threshold of a 0 (or negative) base is meaningless, so every ref passes —
+  // the unscored one too, because no gate is active.
+  it('stands down: a pool whose best is 0 admits everything', () => {
     const kept = applyGroupFilters(
-      ['cheap/zero', 'cheap/unscored'],
+      ['cheap/zero', 'cheap/zero-b', 'cheap/zero-c', 'cheap/unscored'],
       { method: 'best', min_gdpval_pct: 50 } as Group,
       CFG,
       false,
       undefined,
-      gdpOnly({ 'cheap/zero': 0 })
+      gdpOnly({ 'cheap/zero': 0, 'cheap/zero-b': 0, 'cheap/zero-c': 0 })
     );
-    expect(kept).toEqual(['cheap/zero']);
+    expect(kept).toEqual(['cheap/zero', 'cheap/zero-b', 'cheap/zero-c', 'cheap/unscored']);
+  });
+
+  it('with a positive best the unscored ref fails the active gate', () => {
+    const kept = applyGroupFilters(
+      ['cheap/a', 'cheap/b', 'cheap/c', 'cheap/unscored'],
+      { method: 'best', min_gdpval_pct: 50 } as Group,
+      CFG,
+      false,
+      undefined,
+      gdpOnly({ 'cheap/a': 100, 'cheap/b': 60, 'cheap/c': 10 })
+    );
+    expect(kept).toEqual(['cheap/a', 'cheap/b']);
   });
 });
 
