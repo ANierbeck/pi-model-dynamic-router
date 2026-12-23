@@ -474,8 +474,11 @@ export function applyGroupFilters(
   // to a membership list (a group's `models`) — the same eligibility gates run
   // over the wider `opts.poolRefs`, so live, display and the snapshot agree on
   // the threshold (ADR-0040 Decision 3).
+  const wantsPct = [g.min_gdpval_pct, g.max_gdpval_pct, g.min_score_pct].some((p) => (p ?? 0) > 0);
   const pool =
-    pctGates && opts.poolRefs ? eligiblePool(opts.poolRefs, g, cfg, dedup, dedupFn, lookups) : c;
+    pctGates && wantsPct && opts.poolRefs
+      ? eligiblePool(opts.poolRefs, g, cfg, dedup, dedupFn, lookups)
+      : c;
   // Percentage gates read the pool's best value in their column. Stand down
   // (admit everything) on a small pool or a non-positive best value; the
   // persist path never runs them (ADR-0040 Decisions 4 and 5).

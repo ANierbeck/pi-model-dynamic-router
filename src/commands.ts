@@ -16,7 +16,7 @@ import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { formatEffortLevels } from './effort-levels-report.ts';
-import { describeGroupBounds } from './group-bounds.ts';
+import { describeGroupBounds, tieredLabel } from './group-bounds.ts';
 import { costTracker } from './cost-tracker.ts';
 import { cacheWarmTotals } from './cache-warming.ts';
 import { formatOverviewTable, displayMetricsFor, type OverviewRow } from './overview-table.ts';
@@ -1821,9 +1821,7 @@ export function createCommands(rt: CommandDeps): void {
                 : g.method === 'best'
                   ? describeBestMethod(g.score_by, rt.cfg.best_quality_window)
                   : g.method === 'tiered'
-                    ? g.min_gdpval != null
-                      ? `tiered ≥${g.min_gdpval}`
-                      : `tiered ≥${g.min_gdpval_pct ?? 0}%`
+                    ? tieredLabel(g)
                     : g.method === 'dynamic'
                       ? 'dynamic (content-based)'
                       : g.method;

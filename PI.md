@@ -298,6 +298,7 @@ Each `exclude_models` entry is an exact ref, or a glob where `*` matches any run
 | `/router <group>` | Details for a specific group (e.g., `/router planning`) |
 | `/router scan` | Re-scan models and GDPval scores |
 | `/router classifier [days]` | Classifier summary from the decision log (stage mix, failures, latency) |
+| `/router levels [filter]` | GDPval and capability scores per effort level that AA measured, by slug |
 | `/router fresh [next step]` | Hand over to a fresh linked session with a handover summary (user-invoked) |
 | `/router laya` | Laya status; `/router laya install` is the guided install, `serve` / `stop` start and end the sidecar |
 | `/router corrections [list\|clear]` | Saved `HINT: category` corrections |

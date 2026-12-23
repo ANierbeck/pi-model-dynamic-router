@@ -30,7 +30,6 @@ import {
   formatScrapeSummary,
   VERSION_BUMP_RETENTION,
   SCORE_STORES,
-  type ScoreRetentionPolicy,
   type ScoreStoreName,
   type ScrapeSummary,
 } from './score-store-diff.ts';
@@ -757,7 +756,7 @@ export function createScanRunner(rt: ScanRunnerDeps): ScanRunner {
    */
   function applyScoreScrape(
     scraped: Partial<Record<ScoreStoreName, Record<string, unknown>>>,
-    policy: ScoreRetentionPolicy
+    versionBump: boolean
   ): {
     anyPartial: boolean;
   } {
@@ -770,20 +769,32 @@ export function createScanRunner(rt: ScanRunnerDeps): ScanRunner {
     const results = SCORE_STORES.flatMap((name) => {
       const rows = scraped[name];
       if (!rows) return [];
+      // A new extractor purges each store once, on the first scrape that
+      // delivers it in full.
+      const purging = versionBump && rt.cache.score_purged_version?.[name] !== SCRAPE_VERSION;
       return [
         {
           name,
+          purging,
           result: applyScrape(
             name === 'gdpval_scores' ? withoutKeys(stores[name], estimated) : stores[name],
             rows,
             rt.cache.score_last_seen?.[name],
             now,
-            policy
+            purging ? VERSION_BUMP_RETENTION : DEFAULT_SCORE_RETENTION
           ),
         },
       ];
     });
     if (results.length === 0) return { anyPartial: false };
+
+    for (const { name, purging, result } of results) {
+      if (purging && !result.summary.partial)
+        rt.cache.score_purged_version = {
+          ...rt.cache.score_purged_version,
+          [name]: SCRAPE_VERSION,
+        };
+    }
 
     if (results.some(({ result: r }) => r.summary.changed > 0 || r.summary.dropped > 0)) {
       try {
@@ -1031,10 +1042,7 @@ export function createScanRunner(rt: ScanRunnerDeps): ScanRunner {
               );
             }
           }
-          const { anyPartial } = applyScoreScrape(
-            scraped,
-            versionBump ? VERSION_BUMP_RETENTION : DEFAULT_SCORE_RETENTION
-          );
+          const { anyPartial } = applyScoreScrape(scraped, versionBump);
           if (scraped.gdpval_scores) {
             metricsModule.setGdpval(rt.cache.gdpval_scores ?? {});
             rt.cache.gdpval_scraped = true;

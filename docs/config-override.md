@@ -194,6 +194,7 @@ local and cloud legs, the decision log) and the integration keys are listed in
 | `method` | Ranking method: `best`, `min_cost`, `min_cost_if_all_priced`, `min_latency`, `max_throughput`, `max_gdpval`, `tiered`, `roundrobin`, `billing_preference`, `dynamic` (the classifier group) or `pipeline`. |
 | `pipeline` | With `method: "pipeline"`: ordered steps `{ "method": …, "top_k": … }`, each applied to the output of the step before. |
 | `top_k` | Keep only the first N candidates after the method. |
+| `min_gdpval` | Absolute GDPval floor; `0` switches it off. |
 | `min_gdpval_pct` | Quality floor as a percentage of the best GDPval in the group's eligible pool (after the exclude, cost, context and absolute-cap gates). Independent of `min_gdpval`: both apply when both are set. Stands down with fewer than 3 scored models or a non-positive best value. Live and `/router` only — the persisted list applies no pct gate (ADR-0040). |
 | `max_gdpval` | Quality ceiling: models with a higher GDPval are excluded. Unscored models fail a positive cap. |
 | `max_gdpval_pct` | Quality ceiling as a percentage of the pool's best GDPval; same pool, stand-down and live-only rules as `min_gdpval_pct`. |
@@ -208,6 +209,11 @@ local and cloud legs, the decision log) and the integration keys are listed in
 | `exclude_models` | Model refs or globs dropped from this group, e.g. `"*:free"`. |
 | `billing_preference` | Re-ranks by billing tier after the method: `default`, `local_first`, `strict_local`, `cloud_first` or `local_before_payg`. |
 | `context_budget` | Per-group override of the global `context_budget`, field by field. |
+
+User layers merge over the shipped groups, so a shipped `min_gdpval` or
+`max_gdpval` stays in force next to a pct key you add. To use only the
+relative form, set `"min_gdpval": 0` (and `"max_gdpval": 0`). A pct value
+that is not a number from 0 to 100 is ignored with a warning.
 
 ## Merge semantics
 

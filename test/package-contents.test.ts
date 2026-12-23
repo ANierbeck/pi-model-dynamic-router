@@ -44,6 +44,8 @@ const BUILD_OUTPUTS = [
 // Currently: src/cache.ts CacheManager and the dynamic-config save in index.ts.
 const STATE_FILES = [
   '.cache/scan-cache.json',
+  // The score rollback copy a scrape writes next to the scan cache.
+  '.cache/score-stores.prev.json',
   'router-config.dynamic.json',
   // /router laya serve writes these next to the generated state
   // (plan 2026-11-17-laya-sidecar-lifecycle.md).

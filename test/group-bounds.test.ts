@@ -4,7 +4,7 @@
 // user can tell which one is active.
 
 import { describe, it, expect } from 'vitest';
-import { describeGroupBounds } from '../src/group-bounds.ts';
+import { describeGroupBounds, tieredLabel } from '../src/group-bounds.ts';
 import type { Group } from '../src/types.ts';
 
 const g = (extra: Partial<Group>): Group => ({ method: 'best', ...extra });
@@ -47,5 +47,17 @@ describe('describeGroupBounds', () => {
 
   it('a score floor on a gdpval-ranked group is not shown (it has no effect there)', () => {
     expect(describeGroupBounds(g({ min_score: 35 }))).toBeNull();
+  });
+});
+
+describe('tieredLabel', () => {
+  it('names the pct floor when the absolute floor is off', () => {
+    expect(tieredLabel(g({ min_gdpval: 0, min_gdpval_pct: 50 }))).toBe('tiered ≥50%');
+  });
+
+  it('names the absolute floor otherwise, zero included', () => {
+    expect(tieredLabel(g({ min_gdpval: 900, min_gdpval_pct: 50 }))).toBe('tiered ≥900');
+    expect(tieredLabel(g({ min_gdpval: 0 }))).toBe('tiered ≥0');
+    expect(tieredLabel(g({}))).toBe('tiered ≥0%');
   });
 });

@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+**After upgrading, run `/router scan` once.** It rebuilds the saved group lists,
+which otherwise keep the old membership until the model cache expires.
+
 ### Added
 
 - **GDPval estimate for models AA has not benchmarked (ADR-0041).**
@@ -12,6 +15,9 @@
   below 20 pairs or a rank correlation of 0.9. `/router` prints `~score` for
   an estimated model and a Scan line names the fit. The model identity now
   falls back to the capability-profile keys when no GDPval key matches.
+  An exact multi-part version match on a profile also wins over a fuzzy
+  GDPval match, and over an LLM-guessed one when that profile has a Briefcase
+  value to estimate from.
   The plan's leaderboard-payload store (Intelligence Index) was not needed.
 
 - **Per-effort-level scores, stored and queryable (data layer only; routing
