@@ -4,8 +4,8 @@
 > GitHub Release v2.0.0, npm publish, npm `latest` = 2.0.0). Items closed in v1.6.1
 > or earlier are removed from this file;
 > their history lives in `CHANGELOG.md` and git.
-> **Last Updated**: 2026-12-22 (Dependabot: 1 open alert, checked live
-> 2026-12-22; alert #54 triaged below; npm audit: 3 dev findings / 0 runtime,
+> **Last Updated**: 2026-12-23 (Dependabot: 1 open alert, checked live
+> 2026-12-23; alert #54 triaged below; npm audit: 3 dev findings / 0 runtime,
 > triaged below).
 > Plan status is owned by the plan index, `docs/plans/README.md`; this file names the tasks and points to the plans, it does not repeat their status.
 
@@ -28,10 +28,11 @@
 - ✅ **2.0.1 patch round — DONE 2026-12-03**: `docs/plans/2026-12-03-patch-2.0.1.md`
   (PRs #229/#230, tag `v2.0.1` on `e4dce56`, published to npm on the owner's go).
 
-### **Routing rounds (2026-12-22)**
+### **Routing rounds (2026-12-23)**
 
-- **Pi 1.11.0 host alignment** — `docs/plans/2026-12-22-pi-1.11.0-host-alignment.md`.
-  Measured 2026-12-22: managed CLI 1.11.0, repo devDependency exact 1.10.0.
+- **Pi 1.11.0 host alignment** — `docs/plans/2026-12-22-pi-1.11.0-host-alignment.md`;
+  report `docs/research/2026-12-22-pi-1.11.0-alignment.md`.
+  Measured 2026-12-23: managed CLI 1.11.0, repo devDependency exact 1.11.0.
 - **Planning-group re-evaluation after host alignment** —
   `docs/plans/2026-12-22-planning-group-empty.md`. No threshold or gate change
   before that round.
