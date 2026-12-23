@@ -4,7 +4,9 @@
 > GitHub Release v2.0.0, npm publish, npm `latest` = 2.0.0). Items closed in v1.6.1
 > or earlier are removed from this file;
 > their history lives in `CHANGELOG.md` and git.
-> **Last Updated**: 2026-12-22 (Dependabot: 1 open alert, checked live 2026-12-22; alert #54 triaged below).
+> **Last Updated**: 2026-12-22 (Dependabot: 1 open alert, checked live
+> 2026-12-22; alert #54 triaged below; npm audit: 3 dev findings / 0 runtime,
+> triaged below).
 > Plan status is owned by the plan index, `docs/plans/README.md`; this file names the tasks and points to the plans, it does not repeat their status.
 
 ## 📌 **IMPORTANT RULES**
@@ -25,6 +27,17 @@
 
 - ✅ **2.0.1 patch round — DONE 2026-12-03**: `docs/plans/2026-12-03-patch-2.0.1.md`
   (PRs #229/#230, tag `v2.0.1` on `e4dce56`, published to npm on the owner's go).
+
+### **Routing rounds (2026-12-22)**
+
+- **Pi 1.11.0 host alignment** — `docs/plans/2026-12-22-pi-1.11.0-host-alignment.md`.
+  Measured 2026-12-22: managed CLI 1.11.0, repo devDependency exact 1.10.0.
+- **Planning-group re-evaluation after host alignment** —
+  `docs/plans/2026-12-22-planning-group-empty.md`. No threshold or gate change
+  before that round.
+- **Routing-resolution fixes (merged in PR #260)** —
+  `docs/plans/2026-12-22-resolve-fallback-not-visible.md` and
+  `docs/plans/2026-12-22-versioned-ref-slug-resolution.md`.
 
 ### 🟡 **2.1.0 — collected scope (owner 2026-12-03: "damit wir es nicht vergessen")**
 
@@ -562,6 +575,24 @@ clean; the Dependabot alerts auto-close.
   its own dependency round with tsc, the suite, unchanged coverage
   thresholds, and build (section 10); it is deliberately not mixed into
   routing PR #260.
+- `semver` (2 moderate, GHSA-rfgr-cjwv-66j6, ReDoS in range parsing,
+  vulnerable >=7.0.0 <7.8.6, installed 7.8.5, patched in 7.8.6) —
+  **NOT REACHABLE, BLOCKED on the host pin (triaged 2026-12-22)**. One
+  physical copy, `node_modules/semver@7.8.5`, dev-only (package.json has no
+  runtime dependencies, `npm audit --omit=dev` 0, zero semver markers in the
+  dist bundles); npm audit counts it twice — the `semver` node plus
+  `@earendil-works/pi-coding-agent`, whose exact pin `"semver": "7.8.5"` lies
+  wholly inside the vulnerable range. All other consumers (Stryker and
+  typescript-estree) allow 7.8.6, but no in-range lock refresh clears the
+  finding while the host exact-pins 7.8.5 (a refresh would only nest the
+  vulnerable copy under the host). Latest host 1.11.0 still pins
+  `semver: 7.8.5` (`npm view`), so the planned 1.11.0 alignment does not fix
+  this. Next fix path (section 10): owner decision between an `overrides`
+  round forcing semver 7.8.6 into the host tree (no npm-shrinkwrap.json since
+  host 1.0.4; precedent: the minimatch override) with the full verification
+  bar, or a documented accepted risk until a host release pins semver
+  >=7.8.6. Exploit precondition (attacker-controlled range strings) is absent
+  — dev tools parse only repo-controlled ranges.
 
 **Host-pinned undici alert — RESOLVED by the host (2026-11-04):** pi 1.5.0
 pins undici 8.12.3 itself, so the `"overrides": { "undici": "8.12.2" }` from

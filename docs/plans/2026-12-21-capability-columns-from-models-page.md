@@ -1,6 +1,6 @@
 # Capability columns: read them from the AA models page, and notice drift
 
-**Status:** implemented on branch `fix/capability-columns-models-page` (2026-12-21), PR pending. Direction chosen by the owner the same
+**Status:** done (2026-12-21) — implemented red-first and merged in PR #257 (`351af71`). Direction chosen by the owner the same
 day: **keep scraping Artificial Analysis** (no API key, no switch to Epoch),
 consciously carrying the terms-of-use risk (research note
 [`2026-12-21-benchmark-source-selection.md`](../research/2026-12-21-benchmark-source-selection.md)

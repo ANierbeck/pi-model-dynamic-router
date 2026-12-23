@@ -1,8 +1,8 @@
 # The GDPval scrape drops most leaderboard rows
 
 **Status:** in progress (2026-12-21): J0, J1, J2 and J4 done, J3 dropped,
-review round fixed (`test/identity-join-review.test.ts`); open: the PR and the
-live check after the next scan. Approved by the owner, with two additions of the
+review round fixed (`test/identity-join-review.test.ts`); PR #253 merged as
+`003c90d`; open: the live check after the next scan. Approved by the owner, with two additions of the
 same day: the rows the scrape cannot join are kept as a raw store (step 7),
 and a cheap or free model as a fallback is to be evaluated, not assumed
 (step 8, decision 3). Related: the store no longer loses data when this
@@ -91,18 +91,20 @@ join. Files: `src/scan-runner.ts` (both extractors, the leaderboard fetch,
 the log line), `test/aa-gdpval-scrape.test.ts`, a fixture under `test/`,
 `CHANGELOG.md`.
 
-**Open decisions (owner):**
+**Decisions (owner):** all decided 2026-12-21; the post-scan live check is
+tracked in Status.
 
-1. **Second fetch per scan.** Step 2b adds one request to AA's leaderboard
-   page per forced scan (today: one request). Recommendation: yes — it is the
-   same site, the same cadence, and the page the sources plan reads anyway.
-2. **Derived slugs at all?** They recover most rows but are names, not
-   identifiers; 12 of 142 verifiable rows would get a slug AA does not use
-   (the model then resolves through `model-map.yaml` or not at all, as today).
-   Recommendation: yes, fill-if-absent only.
-3. **LLM tier (step 8) — decided 2026-12-21: yes, but not through the raw store (J3 dropped, see above).** Wire the existing matcher onto the raw store only if
-   J0 shows it fixes rows the deterministic tiers get wrong or miss.
-   Recommendation: measure first, wire second; Laya out.
+1. ~~**Second fetch per scan.**~~ **Decided 2026-12-21: yes, fail-open —
+   implemented in PR #253 (`003c90d`).** The id-map fetch adds one leaderboard
+   request per forced scan; a degraded fetch keeps stored rows and leaves the
+   scan unstamped.
+2. ~~**Derived slugs at all?**~~ **Decided 2026-12-21: yes, fill-if-absent only
+   — implemented in PR #253 (`003c90d`).** A derived slug never overwrites a
+   real slug; rows without an authoritative join stay in the raw store.
+3. ~~**LLM tier (step 8).**~~ **Decided 2026-12-21: measure first, then do
+   not wire the raw-store matcher (J3 dropped).** J0 showed the matcher already
+   sees derived slugs and is limited by its candidate pre-filter instead; Laya
+   is not used for name matching.
 
 **Verified against:** `main` at `1bc5f80` and the GDPval-AA and leaderboard
 pages fetched 2026-12-21, run through the real `extractGdpvalScores`

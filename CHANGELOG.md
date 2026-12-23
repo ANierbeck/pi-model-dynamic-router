@@ -14,30 +14,6 @@
   falls back to the capability-profile keys when no GDPval key matches.
   The plan's leaderboard-payload store (Intelligence Index) was not needed.
 
-### Changed
-
-- **Group floors and caps can be relative to the scored pool (ADR-0040).**
-  New keys `max_gdpval_pct` and `min_score_pct`; `min_gdpval_pct` keeps its
-  name. Each pct key reads the column of its absolute twin (GDPval for the
-  two `*_gdpval_pct` keys, the group's `score_by` column for `min_score_pct`)
-  and is measured against the best value in the group's eligible pool — the
-  models left after the exclude, cost, context and absolute-cap gates, so no
-  floor shapes the base. The gates are now independent: `min_gdpval` no
-  longer switches `min_gdpval_pct` off (it used to be an `else if`), so a
-  config that set both now applies both. A pool of fewer than 3 scored models
-  or a non-positive best value stands the pct gates down. They run in the
-  live and `/router` paths only; the persisted list applies none (a documented
-  departure from ADR-0010's parity, pinned by test). The base is taken over
-  the whole discovered pool on every path (live, `/router`), never over a
-  group's persisted `models` list, so both show the same threshold.
-  `detectGroup` and the generated fallback-group order read a pct floor as
-  the absolute floor it resolves to (a stood-down pct floor counts as none).
-  `/router` shows each
-  group's floors and caps and their form. The shipped config still uses
-  absolute floors; moving it to pct values waits for a measurement.
-
-### Added
-
 - **Per-effort-level scores, stored and queryable (data layer only; routing
   does not use them yet).** Artificial Analysis measures the same model at
   several effort levels (Sonnet 5.5 coding: 606 at `low`, 1955 at `max`), but
@@ -73,6 +49,26 @@
 
 ### Changed
 
+- **Group floors and caps can be relative to the scored pool (ADR-0040).**
+  New keys `max_gdpval_pct` and `min_score_pct`; `min_gdpval_pct` keeps its
+  name. Each pct key reads the column of its absolute twin (GDPval for the
+  two `*_gdpval_pct` keys, the group's `score_by` column for `min_score_pct`)
+  and is measured against the best value in the group's eligible pool — the
+  models left after the exclude, cost, context and absolute-cap gates, so no
+  floor shapes the base. The gates are now independent: `min_gdpval` no
+  longer switches `min_gdpval_pct` off (it used to be an `else if`), so a
+  config that set both now applies both. A pool of fewer than 3 scored models
+  or a non-positive best value stands the pct gates down. They run in the
+  live and `/router` paths only; the persisted list applies none (a documented
+  departure from ADR-0010's parity, pinned by test). The base is taken over
+  the whole discovered pool on every path (live, `/router`), never over a
+  group's persisted `models` list, so both show the same threshold.
+  `detectGroup` and the generated fallback-group order read a pct floor as
+  the absolute floor it resolves to (a stood-down pct floor counts as none).
+  `/router` shows each
+  group's floors and caps and their form. The shipped config still uses
+  absolute floors; moving it to pct values waits for a measurement.
+
 - **The capability columns are read from the Artificial Analysis models page.**
   The GDPval page no longer carries the fields they need. `briefcase` is
   `aa-briefcase`; `reasoning` is the mean of the Intelligence Index, the
@@ -95,6 +91,20 @@
   same-major-newest fallback. The stage now applies only to non-excluded refs
   with multi-part version tuples; exact measured score-key matches keep
   priority.
+- **Explicit minor-version refs resolve through an exact capability-profile
+  match.** An exact normalized, multi-part version-tuple match over
+  capability-only keys now runs before fuzzy score-key matching, so an
+  explicitly versioned ref can use its own profile instead of inheriting an
+  older same-major score. Measured score-key matches keep priority,
+  exclusion-vetoed refs stay excluded, and bare-major or other single-number
+  refs keep the existing same-major-newest behavior.
+  (`docs/plans/2026-12-22-versioned-ref-slug-resolution.md`)
+- **`resolve_model_group` identifies the serving group after a fallback
+  cascade.** The tool output and `details` now distinguish the requested group
+  (`requestedGroup`) from the group that actually served the candidates
+  (`group`). The footer, `/router current`, `set_model_from_group` pinning and
+  decision-log behavior are unchanged.
+  (`docs/plans/2026-12-22-resolve-fallback-not-visible.md`)
 - **Capability columns are filled again: `design`, `planning` and
   `code_complex` ranked on 47 frozen profiles.** AA moved the briefcase, coding
   and reasoning fields off the GDPval page. The extractor returned 0 profiles
