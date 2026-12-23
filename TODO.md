@@ -1,7 +1,7 @@
 # 🚀 pi-model-dynamic-router - Current Tasks & Roadmap
 
-> **Status**: 2.0.0 RELEASED 2026-11-28 (owner go per AGENTS.md §1: tag `v2.0.0`,
-> GitHub Release v2.0.0, npm publish, npm `latest` = 2.0.0). Items closed in v1.6.1
+> **Status**: 2.1.0 RELEASED 2026-12-23 (owner go per AGENTS.md §1: tag `v2.1.0`,
+> GitHub Release v2.1.0, npm publish, npm `latest` = 2.1.0). Items closed in v1.6.1
 > or earlier are removed from this file;
 > their history lives in `CHANGELOG.md` and git.
 > **Last Updated**: 2026-12-23 (Dependabot: 0 open alerts checked live;
