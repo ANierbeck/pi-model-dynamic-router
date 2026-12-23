@@ -40,11 +40,12 @@
   `docs/plans/2026-12-22-resolve-fallback-not-visible.md` and
   `docs/plans/2026-12-22-versioned-ref-slug-resolution.md`.
 
-### 🟡 **2.1.0 — collected scope (owner 2026-12-03: "damit wir es nicht vergessen")**
+### 🟡 **2.2.0 — collected scope (owner 2026-12-03: "damit wir es nicht vergessen")**
 
 Everything below was deliberately kept out of the bugfix-only 2.0.1 because it
 changes visible behaviour (SemVer: minor). Each item needs its own plan (§11)
-before work starts; check this list when 2.1.0 is scoped.
+before work starts; check this list when 2.2.0 is scoped. (Collected for
+2.1.0; that release shipped without these items.)
 
 1. **Side-call cost in the footer** — plan exists:
    `docs/plans/2026-12-03-side-call-cost-in-footer.md` (proposed; open
