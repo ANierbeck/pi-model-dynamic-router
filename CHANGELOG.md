@@ -51,8 +51,10 @@
 
 - **Pi host aligned to 1.11.0.** The `@earendil-works/pi-ai`,
   `pi-coding-agent` and `pi-tui` devDependencies move from exact `1.10.0` to
-  exact `1.11.0`; the lockfile moves only the eight host packages and
-  `minimatch` `11.0.9 → 11.0.13`. A controlled same-commit, same-state
+  exact `1.11.0`; the lockfile moves only the eight host packages. The
+  host-declared `minimatch` spec moves `11.0.9 → 11.0.13`, while the resolved
+  version stays `11.0.10` under the existing `^11.0.9` override. A controlled
+  same-commit, same-state
   before/after measurement found no registry, discovery-pool or group-candidate
   diff. All gates and both mandatory virtual-model spikes pass; no group or
   exclude configuration changed. See
