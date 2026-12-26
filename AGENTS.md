@@ -320,8 +320,20 @@
   repo's `node_modules`, so it tests the new host only after the
   devDependency bump; the matrix runs the installed `pi` CLI. The result
   goes to `docs/research/`.
+- **Code-scanning alerts are evaluated the same way** (owner decision
+  2026-12-27). CodeQL findings under Security > Code scanning are read per
+  alert, not left open because the check is not required. For each alert:
+  (1) is the flagged code shipped (`src`, `index.ts`, the Laya sidecar
+  bundle), and is the flow reachable from attacker-controlled input?
+  (2) fix it in code where the flow is a real defect, with a test that
+  fails first (§4); (3) where the flow is the intended behaviour (an
+  installer that downloads what its manifest names), say why in the PR and
+  propose the dismissal. Vendored upstream code (`laya-sidecar/src/laya/`)
+  is fixed by a local wrapper or documented as a dismissal candidate, not
+  edited in place. Dismissing a code-scanning alert requires the owner's
+  go, as for Dependabot.
 - Before a release is proposed (§1), include the current `npm audit`
-  summary in the report.
+  summary and the open code-scanning alert count in the report.
 
 ## 11. Plans: one problem, one plan
 
