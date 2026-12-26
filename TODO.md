@@ -33,6 +33,9 @@
 - **Pi 1.11.0 host alignment** — `docs/plans/2026-12-22-pi-1.11.0-host-alignment.md`;
   report `docs/research/2026-12-22-pi-1.11.0-alignment.md`.
   Measured 2026-12-23: managed CLI 1.11.0, repo devDependency exact 1.11.0.
+- **Pi 1.12.0 host alignment** — report
+  `docs/research/2026-12-26-pi-1.12.0-alignment.md`. Measured 2026-12-26:
+  managed CLI 1.12.0, repo devDependencies exact 1.12.0.
 - **Planning-group re-evaluation after host alignment** —
   `docs/plans/2026-12-22-planning-group-empty.md`. No threshold or gate change
   before that round.

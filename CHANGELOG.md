@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Changed
+
+- **Pi host aligned to 1.12.0.** The `@earendil-works/pi-ai`,
+  `@earendil-works/pi-coding-agent` and `@earendil-works/pi-tui`
+  devDependencies move to exact `1.12.0`; the lockfile moves only the host
+  packages. No router code change. See
+  `docs/research/2026-12-26-pi-1.12.0-alignment.md`.
+
 ## [2.1.0] — 2026-12-23 — Estimated GDPval scores, pool-relative floors and caps, scans that no longer destroy scores
 
 **After upgrading, run `/router scan` once.** It rebuilds the saved group lists,
