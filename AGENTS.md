@@ -138,7 +138,8 @@
   + a dead-end walk that compaction would fix now asks Pi to compact
   incl. its review round (4352 passing / 3 skipped)
   + the 2.1.0 pre-release review fixes (4364 passing / 3 skipped)
-  + the pi 1.12.0 host alignment (4364 passing / 3 skipped);
+  + the pi 1.12.0 host alignment (4364 passing / 3 skipped)
+  + the code-scanning round: logger rotation race and line breaks, read guard on one handle (4370 passing / 3 skipped; sidecar `node --test` 39 passing);
   do not lower the
   bar to a count).
   Don't lower the `coverage.thresholds` in `vitest.config.ts` to unblock a

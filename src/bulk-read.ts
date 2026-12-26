@@ -219,54 +219,61 @@ export function checkReadBlock(
     // before either, so neither path can reach it.
     if (path.basename(p) === 'SKILL.md') return undefined;
 
-    let size: number;
+    // One handle for the whole decision: the size and the text come from the
+    // same file (CodeQL alert #3). O_NONBLOCK keeps a FIFO from stalling open.
+    let fd: number;
     try {
-      const st = fs.statSync(p);
-      if (!st.isFile()) return undefined;
-      size = st.size;
+      fd = fs.openSync(p, fs.constants.O_RDONLY | fs.constants.O_NONBLOCK);
     } catch {
-      return undefined; // nonexistent file: the read tool reports that itself
+      return undefined; // nonexistent or unreadable file: the read tool reports that itself
     }
+    try {
+      const st = fs.fstatSync(fd);
+      if (!st.isFile()) return undefined;
+      const size = st.size;
 
-    // ADR-0007 escalation (2026-09-26): members of expensive groups
-    // (default planning/code_complex) never read full files, regardless of
-    // size — their context is paid for orchestration, file inspection
-    // goes to the cheap delegation group. Sits AFTER the stat check
-    // (fail-open: a read we cannot assess is never blocked) and BEFORE
-    // the size prefilter (expensive blocks fire at any size). Targeted
-    // reads passed above; an unknown curModel falls through to size-only.
-    // Membership is OR-combined from two sources: the LIVE resolver
-    // (Router.getTopModels — authoritative, covers the static-cfg live
-    // bug) and the cfg's materialized lists (scan snapshots, tests).
-    if (
-      curModel &&
-      (isExpensiveModelRef(curModel, cfg, settings) ||
-        isExpensiveViaLiveRefs(curModel, settings, liveGroupRefs))
-    ) {
-      return {
-        block: true,
-        expensive: true,
-        reason:
-          `Full-file reads are blocked for expensive models (${curModel}) — keep your context for ` +
-          `orchestration and reasoning. Use the bulk_read tool with { question, paths } — a cheap ` +
-          `reader answers without loading the file into your context. For a specific section use ` +
-          `read with offset/limit — targeted reads are never blocked.`,
-      };
+      // ADR-0007 escalation (2026-09-26): members of expensive groups
+      // (default planning/code_complex) never read full files, regardless of
+      // size — their context is paid for orchestration, file inspection
+      // goes to the cheap delegation group. Sits AFTER the stat check
+      // (fail-open: a read we cannot assess is never blocked) and BEFORE
+      // the size prefilter (expensive blocks fire at any size). Targeted
+      // reads passed above; an unknown curModel falls through to size-only.
+      // Membership is OR-combined from two sources: the LIVE resolver
+      // (Router.getTopModels — authoritative, covers the static-cfg live
+      // bug) and the cfg's materialized lists (scan snapshots, tests).
+      if (
+        curModel &&
+        (isExpensiveModelRef(curModel, cfg, settings) ||
+          isExpensiveViaLiveRefs(curModel, settings, liveGroupRefs))
+      ) {
+        return {
+          block: true,
+          expensive: true,
+          reason:
+            `Full-file reads are blocked for expensive models (${curModel}) — keep your context for ` +
+            `orchestration and reasoning. Use the bulk_read tool with { question, paths } — a cheap ` +
+            `reader answers without loading the file into your context. For a specific section use ` +
+            `read with offset/limit — targeted reads are never blocked.`,
+        };
+      }
+
+      // Cheap prefilter: N lines need at least N-1 newline bytes, so a file
+      // smaller than block_lines can never reach the threshold.
+      if (size < settings.block_lines) return undefined;
+
+      const lines = countLines(fs.readFileSync(fd, 'utf8'));
+      if (lines <= settings.block_lines) return undefined;
+
+      const reason =
+        `File has ${lines} lines (block threshold ${settings.block_lines}). ` +
+        `For questions about its content use the bulk_read tool with { question, paths } — ` +
+        `a cheap reader answers without loading the file into your context. ` +
+        `For a specific section use read with offset/limit — targeted reads are never blocked or summarized.`;
+      return { block: true, reason };
+    } finally {
+      fs.closeSync(fd);
     }
-
-    // Cheap prefilter: N lines need at least N-1 newline bytes, so a file
-    // smaller than block_lines can never reach the threshold.
-    if (size < settings.block_lines) return undefined;
-
-    const lines = countLines(fs.readFileSync(p, 'utf8'));
-    if (lines <= settings.block_lines) return undefined;
-
-    const reason =
-      `File has ${lines} lines (block threshold ${settings.block_lines}). ` +
-      `For questions about its content use the bulk_read tool with { question, paths } — ` +
-      `a cheap reader answers without loading the file into your context. ` +
-      `For a specific section use read with offset/limit — targeted reads are never blocked or summarized.`;
-    return { block: true, reason };
   } catch {
     return undefined; // fail-open: never block what we cannot assess
   }
