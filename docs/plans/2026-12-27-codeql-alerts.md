@@ -1,7 +1,8 @@
 # Open CodeQL alerts on main
 
-**Status:** fixes merged in PR #269 (`d6949f5`, 2026-12-27). Dismissals of #2, #6, #7, #8, #9 await the owner's go; #10 (PR scan of the same flow as #9) reported on PR #269.
-done with red-first tests; dismissals of five alerts await the owner's go.
+**Status:** done (2026-12-27). Fixes merged in PR #269 (`d6949f5`); with the
+owner's go, #2, #6, #7, #8 and #10 are dismissed as "won't fix". No alert
+was open afterwards.
 
 ## Problem
 
@@ -31,12 +32,13 @@ dismissal, and nothing is dismissed without the owner's go.
 
 ## Open decisions
 
-1. **Dismiss #2, #6, #7, #8** as unreachable or intended, with the reasons
-   above (owner's go required, AGENTS §10).
-2. **Dismiss #9** after the line-break fix, as an intended write (owner's go).
-3. **Vendored code:** #2 and #7 stay in `laya-sidecar/src/laya/`. If the owner
-   prefers to remove the unreachable branches, that is an edit to upstream code
-   and belongs in its own plan.
+None. Decided by the owner on 2026-12-27:
+
+1. #2 and #7 dismissed as unreachable; the vendored code in
+   `laya-sidecar/src/laya/` stays unedited.
+2. #6, #8 and #10 dismissed as intended flows. #10 is the flow of #9 (provider
+   error text in the router log) at its new line; #9 shows as fixed only
+   because the line moved.
 
 ## Verified against
 
@@ -45,5 +47,5 @@ dismissal, and nothing is dismissed without the owner's go.
   `laya-sidecar/src/laya/agent.ts` (`loadNodeBundle` / `createNodeProvider`
   call sites) and `laya-sidecar/src/laya/providers.ts` (`loadNodeBundle`
   download branch).
-- Not checked: whether CodeQL closes #1, #3, #4 and #5 on the scan of main
-  after the merge. Re-check after the next scan.
+- After the merge of PR #269, the scan of main (2026-12-27) reports #1, #3,
+  #4, #5 and #9 as fixed.
