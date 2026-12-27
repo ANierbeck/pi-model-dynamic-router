@@ -30,7 +30,7 @@
 import { homedir } from 'node:os';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { textOf } from './utils.ts';
+import { redactCredentials, textOf } from './utils.ts';
 
 type LogLevel = 'error' | 'warn' | 'info' | 'debug';
 
@@ -165,7 +165,10 @@ function withTag(line: string): string {
 }
 
 /** Write a single line to both the global and project-local router logs. */
-export function writeLogLine(line: string): void {
+export function writeLogLine(raw: string): void {
+  // The one write path of router.log: callers pass provider error text, which
+  // can echo request headers. The decision log does not come through here.
+  const line = redactCredentials(raw);
   const home = homeLogPath();
   // pi started directly in the home directory: both targets are the SAME
   // file — write it once (tagged), never twice.

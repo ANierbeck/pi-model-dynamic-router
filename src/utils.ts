@@ -291,3 +291,28 @@ export function deleteKeyPath(root: Record<string, unknown>, parts: readonly str
     delete chain[i - 1][parts[i - 1]];
   }
 }
+
+/**
+ * Replaces credential-looking values in provider-supplied text: bearer values,
+ * `sk-` keys, and key/value pairs with a credential-looking key (Sourcery PR
+ * #74: a 429 body can quote request headers). Plain words that merely contain
+ * key or token ("keyboard", "tokens per minute") stay intact.
+ */
+export function redactCredentials(text: string): string {
+  return (
+    text
+      .replace(/Bearer\s+\S+/gi, 'Bearer [redacted]')
+      // Not inside a word ("task-…", "disk-…"). A literal \n, a URL-encoded
+      // "=" or a colour code before the key is no word.
+      .replace(
+        /(?:(?<![A-Za-z0-9])|(?<=\\[nrt])|(?<=%3D)|(?<=\[[0-9;]{1,8}m))sk-[A-Za-z0-9_-]{6,}/g,
+        '[redacted]'
+      )
+      // The quotes may be escaped (a JSON body inside a JSON string). A bare
+      // "key" must start a word, so "turkey:7b" stays what it is.
+      .replace(
+        /((?:api[_-]?key|private[_-]?key|secret[_-]?key|access[_-]?token|auth[_-]?token|client[_-]?secret|token|secret|password|(?<![A-Za-z])key)(?:\\*["'])?\s*[:=]\s*(?:\\*["'])?)[^\s"',}]+/gi,
+        '$1[redacted]'
+      )
+  );
+}
