@@ -139,7 +139,8 @@
   incl. its review round (4352 passing / 3 skipped)
   + the 2.1.0 pre-release review fixes (4364 passing / 3 skipped)
   + the pi 1.12.0 host alignment (4364 passing / 3 skipped)
-  + the code-scanning round: logger rotation race and line breaks, read guard on one handle (4370 passing / 3 skipped; sidecar `node --test` 39 passing);
+  + the code-scanning round: logger rotation race and line breaks, read guard on one handle (4370 passing / 3 skipped; sidecar `node --test` 39 passing)
+  + credential redaction on the router.log write path (4377 passing / 3 skipped);
   do not lower the
   bar to a count).
   Don't lower the `coverage.thresholds` in `vitest.config.ts` to unblock a

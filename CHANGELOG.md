@@ -4,6 +4,11 @@
 
 ### Fixed
 
+- **`router.log` redacts known credential forms.** Some warnings and errors
+  wrote provider error text unfiltered; bearer values, `sk-` keys and
+  credential key/value pairs are now redacted on the log's one write path.
+  The rules are patterns: a credential in another form is not recognised.
+
 - **Code-scanning alerts on `main` evaluated and fixed.** A log rotation by
   another Pi session between a file check and its use no longer loses a log
   line or writes a spurious rotation-failure line. The read guard decides on

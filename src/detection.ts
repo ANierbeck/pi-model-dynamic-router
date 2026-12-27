@@ -12,6 +12,8 @@
 // Overflow detection (error-event vs text_delta) also lived inline in
 // index.ts; moved here so the pattern tables are co-located and testable.
 
+import { redactCredentials } from './utils.ts';
+
 /**
  * Patterns that indicate a rate-limit / spend-limit / subscription error.
  *
@@ -469,18 +471,7 @@ export function formatRateLimitBodyForLog(body: string | undefined): string {
  * values are removed (PR #79 review: exception text reached the transcript raw).
  */
 export function sanitizeForLog(text: string): string {
-  const flat = text
-    .replace(/\s+/g, ' ')
-    .replace(/Bearer\s+\S+/gi, 'Bearer [redacted]')
-    .replace(/sk-[A-Za-z0-9_-]{6,}/g, '[redacted]')
-    // Credential values echoed back in key/value pairs (Sourcery PR #74):
-    // a 429 body can quote request headers or auth material. Only pairs
-    // with a credential-looking key are redacted — plain words that merely
-    // contain key/token ("keyboard", "tokens per minute") stay intact.
-    .replace(
-      /(["']?(?:api[_-]?key|access[_-]?token|auth[_-]?token|client[_-]?secret|token|secret|password|key)["']?\s*[:=]\s*["']?)[^\s"',}]+/gi,
-      '$1[redacted]'
-    )
+  const flat = redactCredentials(text.replace(/\s+/g, ' '))
     // Terminal control sequences (Sourcery PR #74): a provider body could
     // carry ANSI escapes; a log viewed in a terminal must not be spoofable.
     // Control characters are the POINT of these two patterns (the router
