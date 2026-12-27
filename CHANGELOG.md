@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- **Code-scanning alerts on `main` evaluated and fixed.** A log rotation by
+  another Pi session between a file check and its use no longer loses a log
+  line or writes a spurious rotation-failure line. The read guard decides on
+  the file it reads (one handle). Log lines cannot be split by line breaks in
+  provider error text. The Laya sidecar answers an internal classify failure
+  with a fixed message and writes the detail to stderr. Plan:
+  `docs/plans/2026-12-27-codeql-alerts.md`.
+
 ### Changed
 
 - **Pi host aligned to 1.12.0.** The `@earendil-works/pi-ai`,

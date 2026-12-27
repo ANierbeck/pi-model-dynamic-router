@@ -68,14 +68,38 @@ function ensureLogDirFor(logPath: string): void {
   ensuredDirs.add(dir);
 }
 
+/** One record per line: line breaks in provider text would forge a second record (CodeQL alert #9). */
+function oneRecord(line: string): string {
+  return line.replace(/\r\n|\r|\n/g, '\\n');
+}
+
+/** Renames `from` unless another process has already moved it. */
+function renameIfPresent(from: string, to: string): void {
+  try {
+    fs.renameSync(from, to);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+  }
+}
+
+/** Size of the log file, 0 when another process has removed it. */
+function currentSize(logPath: string): number {
+  try {
+    return fs.statSync(logPath).size;
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return 0;
+    throw err;
+  }
+}
+
 function rotate(logPath: string, rot: { maxBytes: number; keep: number } = rotation): void {
   const last = `${logPath}.${rot.keep - 1}`;
-  if (fs.existsSync(last)) fs.rmSync(last);
+  fs.rmSync(last, { force: true });
   for (let i = rot.keep - 2; i >= 1; i--) {
-    if (fs.existsSync(`${logPath}.${i}`)) fs.renameSync(`${logPath}.${i}`, `${logPath}.${i + 1}`);
+    renameIfPresent(`${logPath}.${i}`, `${logPath}.${i + 1}`);
   }
-  if (rot.keep > 1) fs.renameSync(logPath, `${logPath}.1`);
-  else fs.rmSync(logPath);
+  if (rot.keep > 1) renameIfPresent(logPath, `${logPath}.1`);
+  else fs.rmSync(logPath, { force: true });
 }
 
 // The size is read from disk on every write rather than counted per process:
@@ -88,9 +112,10 @@ function append(
   mode?: number
 ): void {
   ensureLogDirFor(logPath);
-  const size = fs.existsSync(logPath) ? fs.statSync(logPath).size : 0;
+  const record = oneRecord(line);
+  const size = currentSize(logPath);
   const retryAt = rotationRetryAt.get(logPath) ?? 0;
-  if (size > 0 && size + Buffer.byteLength(line) + 1 > rot.maxBytes && Date.now() >= retryAt) {
+  if (size > 0 && size + Buffer.byteLength(record) + 1 > rot.maxBytes && Date.now() >= retryAt) {
     try {
       rotate(logPath, rot);
       rotationRetryAt.delete(logPath);
@@ -108,7 +133,7 @@ function append(
   }
   // `mode` applies when the file is created (private data files, e.g. the
   // classifier decision log); an existing file keeps its mode.
-  fs.appendFileSync(logPath, line + '\n', mode === undefined ? undefined : { mode });
+  fs.appendFileSync(logPath, record + '\n', mode === undefined ? undefined : { mode });
 }
 
 /**
@@ -133,8 +158,10 @@ export function procTag(): string {
 /** Tag a fully formatted line: insert " [<tag>] " right after the ISO timestamp. */
 function withTag(line: string): string {
   const tag = `[${projectTag}/${process.pid}]`;
-  const m = line.match(/^(\d{4}-\d{2}-\d{2}T[^\s]+)(\s+)(.*)$/);
-  return m ? `${m[1]}  ${tag} ${m[3]}` : `${tag} ${line}`;
+  // Flatten first: the timestamp pattern below cannot span a line break.
+  const flat = oneRecord(line);
+  const m = flat.match(/^(\d{4}-\d{2}-\d{2}T[^\s]+)(\s+)(.*)$/);
+  return m ? `${m[1]}  ${tag} ${m[3]}` : `${tag} ${flat}`;
 }
 
 /** Write a single line to both the global and project-local router logs. */

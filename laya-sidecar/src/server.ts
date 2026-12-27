@@ -9,7 +9,7 @@ import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { resolve as pathResolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { healthPayload, healthResponse, servedHead } from './identity.js';
-import { openClassifier, type ClassifyContext } from './classify.js';
+import { openClassifier, type Classifier, type ClassifyContext } from './classify.js';
 import { useRuntime } from './runtime.js';
 
 export const DEFAULT_PORT = 8089;
@@ -23,6 +23,21 @@ export interface ServeOptions {
    * null: the runtime is resolved like any dependency, which is the development package.
    */
   runtimeDir: string | null;
+}
+
+/**
+ * The answer for a failed /classify request. Only the errors the sidecar raises
+ * on purpose keep their message: the 413 body-size limit here; malformed JSON
+ * and a non-string prompt are answered in classifyRequest, before this runs.
+ * Any other failure is internal, and its text can name local model paths
+ * (CodeQL alert #1): it goes to stderr, and the client gets a fixed string.
+ */
+export function classifyFailure(e: unknown): { status: number; body: string } {
+  if (e instanceof Error && (e as { statusCode?: unknown }).statusCode === 413) {
+    return { status: 413, body: JSON.stringify({ error: e.message }) };
+  }
+  console.error(`laya sidecar: classify failed: ${e instanceof Error ? e.message : String(e)}`);
+  return { status: 500, body: '{"error":"internal error"}' };
 }
 
 export function parseArgs(argv: string[]): ServeOptions {
@@ -88,6 +103,32 @@ export function readBodyText(
   });
 }
 
+/**
+ * Answers one POST /classify. The classifier is a parameter so the handling can
+ * be tested without a model on disk.
+ */
+export async function classifyRequest(
+  classifier: Pick<Classifier, 'classify'>,
+  req: IncomingMessage,
+  send: (code: number, body: string) => void
+): Promise<void> {
+  try {
+    const raw = await readBodyText(req);
+    let body: { prompt: unknown; context?: ClassifyContext | null };
+    try {
+      body = JSON.parse(raw) as typeof body;
+    } catch {
+      return send(400, '{"error":"request body is not valid JSON"}');
+    }
+    if (typeof body?.prompt !== 'string') return send(400, '{"error":"prompt must be a string"}');
+    const out = await classifier.classify(body.prompt, body.context);
+    send(200, JSON.stringify(out));
+  } catch (e) {
+    const failure = classifyFailure(e);
+    send(failure.status, failure.body);
+  }
+}
+
 /** Starts the sidecar; resolves with the listening server. */
 export async function serve(args: ServeOptions): Promise<Server> {
   if (!existsSync(args.modelDir))
@@ -104,24 +145,6 @@ export async function serve(args: ServeOptions): Promise<Server> {
   const health = healthResponse(healthPayload(args.modelDir, served), process.pid);
   const classifier = await openClassifier(args.modelDir, served.head);
 
-  const handleClassify = async (
-    req: IncomingMessage,
-    send: (code: number, body: string) => void
-  ): Promise<void> => {
-    try {
-      const body = JSON.parse(await readBodyText(req)) as {
-        prompt: unknown;
-        context?: ClassifyContext | null;
-      };
-      if (typeof body.prompt !== 'string') return send(400, '{"error":"prompt must be a string"}');
-      const out = await classifier.classify(body.prompt, body.context);
-      send(200, JSON.stringify(out));
-    } catch (e) {
-      const status = (e as { statusCode?: number }).statusCode ?? 500;
-      send(status, JSON.stringify({ error: e instanceof Error ? e.message : String(e) }));
-    }
-  };
-
   const server = createServer((req, res) => {
     const send = (code: number, body: string): void => {
       res.writeHead(code, {
@@ -132,7 +155,7 @@ export async function serve(args: ServeOptions): Promise<Server> {
     };
     if (req.method === 'GET' && req.url === '/health') return send(200, health);
     if (req.method !== 'POST' || req.url !== '/classify') return send(404, '{"error":"not found"}');
-    void handleClassify(req, send);
+    void classifyRequest(classifier, req, send);
   });
   return new Promise((resolve, reject) => {
     server.once('error', reject);
