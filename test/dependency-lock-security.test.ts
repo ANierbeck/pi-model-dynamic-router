@@ -69,10 +69,8 @@ describe('dependency lock security (Dependabot and GHSA pins)', () => {
   // and #53 (CVE-2026-140008, >= 11.0.0, <= 11.0.6, quadratic compile time for
   // long wildcard patterns). ESLint, typescript-estree and Stryker still
   // depend on minimatch 10.x and no release of theirs allows 11, so the fix
-  // path is `overrides` (AGENTS.md section 10, third step); the override
-  // floor also follows the pi host, which pins 11.0.9 since 1.8.0 and would
-  // otherwise be held back by a lower floor. Dev-tool scope only: not bundled
-  // into dist.
+  // path is `overrides` (AGENTS.md section 10, third step). The override also
+  // lifts the pi host's exact pin. Dev-tool scope only: not bundled into dist.
   // Dependabot #56 (GHSA-p9q2-3w37-w9wr, >= 11.0.0, < 11.0.25, superlinear
   // compile time) raised the floor to 11.0.25; the old ^11.0.9 override left
   // the lock at 11.0.10. The host pins 11.0.13, so the override stays.
@@ -124,8 +122,10 @@ describe('dependency lock security (Dependabot and GHSA pins)', () => {
   // GHSA-69rp-mmxg-f33g in minimatch's own matcher package (>= 1.0.1,
   // <= 1.1.10, unbounded memory retention). Red evidence: against 1.1.0.
   it('resolves only patched @isaacs/nonrecursive-glob-match (>= 1.1.11)', () => {
-    // May disappear from the tree if minimatch drops it: then nothing to guard.
-    for (const v of resolvedVersions('@isaacs/nonrecursive-glob-match')) {
+    const versions = resolvedVersions('@isaacs/nonrecursive-glob-match');
+    // If minimatch drops the package, remove this pin deliberately.
+    expect(versions.length, 'the matcher must appear in the lockfile').toBeGreaterThan(0);
+    for (const v of versions) {
       expect(
         compareVersions(v, '1.1.11'),
         `@isaacs/nonrecursive-glob-match ${v} is below the patched 1.1.11`

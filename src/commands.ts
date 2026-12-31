@@ -1730,7 +1730,7 @@ export function createCommands(rt: CommandDeps): void {
             } else {
               for (const c of active) {
                 const reset = c.resetAtMs
-                  ? ` (provider reset ${new Date(c.resetAtMs).toLocaleTimeString()})`
+                  ? ` (provider reset ${new Date(c.resetAtMs).toLocaleTimeString('en-GB', { hour12: false })})`
                   : '';
                 lines.push(`  • ${c.ref}: ${c.secs}s remaining, ${c.hits} hit(s)${reset}`);
               }

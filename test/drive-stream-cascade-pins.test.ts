@@ -5,6 +5,9 @@
 // surviving mutant would change; none of them is a restatement of the code.
 
 import { describe, it, expect, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 
 import {
   BASE_CONFIG,
@@ -259,7 +262,11 @@ describe('driveStream: context-overflow → larger candidates', () => {
       return original.call(this, locales ?? 'de-DE', options);
     });
     await withIsolatedRouter(
-      { ...BASE_CONFIG, gdpval_builtin: { a: 1000, tiny: 990, edge: 980, big: 970 } },
+      {
+        ...BASE_CONFIG,
+        log_level: 'info',
+        gdpval_builtin: { a: 1000, tiny: 990, edge: 980, big: 970 },
+      },
       [
         modelWithWindow('overflow-provider', 'a', 200_000),
         modelWithWindow('tiny-provider', 'tiny', 100_000),
@@ -281,6 +288,10 @@ describe('driveStream: context-overflow → larger candidates', () => {
         expect(streamText(events)).toContain(
           'context window (196,608 tokens) < 197,318 needed — trying 1 larger model(s)'
         );
+        // The router log line about the discovered window uses the same grouping.
+        const log = readFileSync(join(homedir(), '.pi', 'logs', 'router.log'), 'utf8');
+        expect(log).toContain('context window is 196,608 tokens');
+        expect(log).toContain('prompt was 197,318 tokens');
       }
     );
   }, 30_000);
