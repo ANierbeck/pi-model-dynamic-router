@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [2.1.1] — 2026-12-31 — Credential-safe logs, locale-independent messages and dependency hardening
+
 ### Security
 
 - **Vulnerable development dependencies updated** (Dependabot #56 and
