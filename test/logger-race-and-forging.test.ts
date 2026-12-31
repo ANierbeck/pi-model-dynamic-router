@@ -14,6 +14,7 @@ import path from 'node:path';
 const race = vi.hoisted(() => ({
   target: null as string | null,
   op: 'stat' as 'stat' | 'rename',
+  rotationError: null as Error | null,
 }));
 
 vi.mock('node:fs', async (importOriginal) => {
@@ -28,7 +29,10 @@ vi.mock('node:fs', async (importOriginal) => {
       return (actual.statSync as (...a: unknown[]) => fs.Stats)(p, ...rest);
     },
     renameSync: (from: fs.PathLike, to: fs.PathLike): void => {
-      if (from === race.target && race.op === 'rename') throw enoent(String(from));
+      if (from === race.target && race.op === 'rename') {
+        if (race.rotationError) throw race.rotationError;
+        throw enoent(String(from));
+      }
       return actual.renameSync(from, to);
     },
   };
@@ -45,6 +49,7 @@ beforeEach(() => {
   logPath = path.join(dir, 'router.log');
   race.target = null;
   race.op = 'stat';
+  race.rotationError = null;
 });
 
 afterEach(() => {
@@ -87,6 +92,37 @@ describe('appendRotating under a concurrent rotation (CodeQL js/file-system-race
     const current = fs.readFileSync(logPath, 'utf8');
     expect(current).not.toContain('rotation failed');
     expect(current.endsWith('new record\n')).toBe(true);
+  });
+
+  it('flattens a rotation-failure reason into one record', () => {
+    fs.writeFileSync(logPath, 'x'.repeat(100) + '\n');
+    race.target = logPath;
+    race.op = 'rename';
+    race.rotationError = Object.assign(new Error('EACCES: denied\nforged record'), {
+      code: 'EACCES',
+    });
+
+    appendRotating(logPath, 'new record', { maxBytes: 50, keep: 3 });
+
+    const lines = fs.readFileSync(logPath, 'utf8').split('\n').filter(Boolean);
+    expect(lines).toHaveLength(3);
+    expect(lines[1]).toContain('rotation failed');
+    expect(lines[1]).toContain('EACCES: denied\\nforged record');
+  });
+
+  it('redacts credentials from a rotation-failure reason', () => {
+    fs.writeFileSync(logPath, 'x'.repeat(100) + '\n');
+    race.target = logPath;
+    race.op = 'rename';
+    race.rotationError = Object.assign(new Error('EACCES: api_key=PLACEHOLDERrotation'), {
+      code: 'EACCES',
+    });
+
+    appendRotating(logPath, 'new record', { maxBytes: 50, keep: 3 });
+
+    const current = fs.readFileSync(logPath, 'utf8');
+    expect(current).toContain('api_key=[redacted]');
+    expect(current).not.toContain('PLACEHOLDERrotation');
   });
 });
 
