@@ -125,10 +125,8 @@ function append(
       // why the file keeps growing, and back off.
       rotationRetryAt.set(logPath, Date.now() + ROTATION_RETRY_MS);
       const reason = err instanceof Error ? err.message : textOf(err);
-      fs.appendFileSync(
-        logPath,
-        `${new Date().toISOString()}  [router] log rotation failed, retrying in ${ROTATION_RETRY_MS / 1000}s: ${reason}\n`
-      );
+      const diagnostic = `${new Date().toISOString()}  [router] log rotation failed, retrying in ${ROTATION_RETRY_MS / 1000}s: ${reason}`;
+      fs.appendFileSync(logPath, oneRecord(redactCredentials(diagnostic)) + '\n');
     }
   }
   // `mode` applies when the file is created (private data files, e.g. the
