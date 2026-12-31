@@ -4,7 +4,7 @@
 // the all-behind-breaker probe gate. Each assertion names the behaviour a
 // surviving mutant would change; none of them is a restatement of the code.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 
 import {
   BASE_CONFIG,
@@ -247,6 +247,17 @@ describe('driveStream: context-overflow → larger candidates', () => {
   });
 
   it('tries only the candidates that can hold the tokens the provider reported', async () => {
+    // The narration is English: its numbers must not follow the host's locale.
+    // Make "no locale given" mean German, so a bare toLocaleString() fails
+    // on every machine, not only on a de_DE one.
+    const original = Number.prototype.toLocaleString;
+    using _locale = vi.spyOn(Number.prototype, 'toLocaleString').mockImplementation(function (
+      this: number,
+      locales?: Intl.LocalesArgument,
+      options?
+    ) {
+      return original.call(this, locales ?? 'de-DE', options);
+    });
     await withIsolatedRouter(
       { ...BASE_CONFIG, gdpval_builtin: { a: 1000, tiny: 990, edge: 980, big: 970 } },
       [

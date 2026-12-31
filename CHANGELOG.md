@@ -10,6 +10,9 @@
 
 ### Fixed
 
+- **Token counts in router messages no longer follow the system locale.** The
+  context-overflow message and log line use `en-US` grouping (`196,608`).
+
 - **`router.log` redacts known credential forms.** Some warnings and errors
   wrote provider error text unfiltered; bearer values, `sk-` keys and
   credential key/value pairs are now redacted on the log's one write path.
