@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Security
+
+- **Vulnerable development dependencies updated** (Dependabot #56 and
+  `npm audit`): `minimatch` 11.0.10 → 11.0.31 (override floor `^11.0.25`),
+  `ws` 8.23.0 → 8.23.4. Dev-tool scope only; neither is bundled.
+
 ### Fixed
 
 - **`router.log` redacts known credential forms.** Some warnings and errors
