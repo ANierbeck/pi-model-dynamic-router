@@ -1543,7 +1543,7 @@ export class StreamOrchestrator {
           if (errInfo) {
             ctx.updateModelContextWindow(ref, errInfo.actualContextWindow);
             routerLog(
-              `[router] ${ref} context window is ${errInfo.actualContextWindow.toLocaleString()} tokens (discovered from overflow error; prompt was ${errInfo.requestedTokens.toLocaleString()} tokens)`
+              `[router] ${ref} context window is ${errInfo.actualContextWindow.toLocaleString('en-US')} tokens (discovered from overflow error; prompt was ${errInfo.requestedTokens.toLocaleString('en-US')} tokens)`
             );
           }
 
@@ -1576,7 +1576,7 @@ export class StreamOrchestrator {
               : `${groupName ?? ref} (context overflow → trying larger)`;
             pushRouterInfoLogged(
               proxy,
-              `> [router] ${ref} context window (${errInfo?.actualContextWindow.toLocaleString() ?? '?'} tokens) < ${minNeeded.toLocaleString()} needed — trying ${largerCandidates.length} larger model(s)…\n\n`
+              `> [router] ${ref} context window (${errInfo?.actualContextWindow.toLocaleString('en-US') ?? '?'} tokens) < ${minNeeded.toLocaleString('en-US')} needed — trying ${largerCandidates.length} larger model(s)…\n\n`
             );
             await this.driveStream(
               proxy,

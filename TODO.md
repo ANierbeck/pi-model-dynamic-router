@@ -4,9 +4,9 @@
 > GitHub Release v2.1.0, npm publish, npm `latest` = 2.1.0). Items closed in v1.6.1
 > or earlier are removed from this file;
 > their history lives in `CHANGELOG.md` and git.
-> **Last Updated**: 2026-12-23 (Dependabot: 0 open alerts checked live;
-> semver GHSA-rfgr-cjwv-66j6 fixed on `fix/semver-7.8.6`; npm audit on the
-> fix branch: 0 dev findings / 0 runtime).
+> **Last Updated**: 2026-12-31 (Dependabot #56 and the `ws` advisories fixed in
+> the repo's dev tree; npm audit: 0 findings. The installed pi host still
+> carries both, see the entry below).
 > Plan status is owned by the plan index, `docs/plans/README.md`; this file names the tasks and points to the plans, it does not repeat their status.
 
 ## 📌 **IMPORTANT RULES**
@@ -582,6 +582,14 @@ clean; the Dependabot alerts auto-close.
   passed / 3 skipped, unchanged coverage thresholds, build and the
   production audit are green; the full audit is green after the semver fix
   below.
+- `minimatch` (Dependabot #56 and further glob DoS advisories, < 11.0.25),
+  `@isaacs/nonrecursive-glob-match` (<= 1.1.10) and `ws` (< 8.23.4) —
+  **FIXED 2026-12-31 in this repo's dev tree** (override floor
+  `^11.0.25`, lock refresh; floors pinned by
+  `test/dependency-lock-security.test.ts`). Not bundled, not imported by the
+  router, `npm audit --omit=dev` 0. **Open until a host release:** the
+  installed pi 1.12.0 ships `minimatch` 11.0.13 and `ws` 8.23.1, which this
+  repo's lock cannot change. Re-check at the next host alignment.
 - `semver` (2 moderate, GHSA-rfgr-cjwv-66j6, ReDoS in range parsing,
   vulnerable >=7.0.0 <7.8.6, previously installed 7.8.5, patched in 7.8.6) —
   **FIXED 2026-12-23 on `fix/semver-7.8.6`** by the root override floor

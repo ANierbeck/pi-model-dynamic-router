@@ -2,7 +2,18 @@
 
 ## [Unreleased]
 
+### Security
+
+- **Vulnerable development dependencies updated** (Dependabot #56 and
+  `npm audit`): `minimatch` 11.0.10 → 11.0.31 (override floor `^11.0.25`),
+  `@isaacs/nonrecursive-glob-match` 1.1.0 → 1.1.14, `ws` 8.23.0 → 8.23.4.
+  Dev-tool scope only; none is bundled.
+
 ### Fixed
+
+- **Token counts in router messages no longer follow the system locale.** The
+  context-overflow message and log line use `en-US` grouping (`196,608`),
+  and `/router cooldowns` shows the reset time on a 24-hour clock.
 
 - **`router.log` redacts known credential forms.** Some warnings and errors
   wrote provider error text unfiltered; bearer values, `sk-` keys and

@@ -1,6 +1,6 @@
 // Regression guard for the dependency-security fixes (AGENTS.md section 10):
-// Dependabot #42-#45, #48, #51, #53, #54 and GHSA-rfgr-cjwv-66j6 (fast-uri,
-// undici, minimatch, vite and semver). A later lock refresh can silently
+// Dependabot #42-#45, #48, #51, #53, #54, #56, GHSA-rfgr-cjwv-66j6 and the
+// npm-audit ws advisories (fast-uri, undici, minimatch, vite, semver and ws). A later lock refresh can silently
 // resolve vulnerable versions again; these pins make a regression a red suite,
 // not a silent one (review round on PR #78). Overrides are the last resort and
 // appear only where consumer/host pins block an in-range fix.
@@ -69,17 +69,19 @@ describe('dependency lock security (Dependabot and GHSA pins)', () => {
   // and #53 (CVE-2026-140008, >= 11.0.0, <= 11.0.6, quadratic compile time for
   // long wildcard patterns). ESLint, typescript-estree and Stryker still
   // depend on minimatch 10.x and no release of theirs allows 11, so the fix
-  // path is `overrides` (AGENTS.md section 10, third step); the override
-  // floor also follows the pi host, which pins 11.0.9 since 1.8.0 and would
-  // otherwise be held back by a lower floor. Dev-tool scope only: not bundled
-  // into dist.
-  it('resolves only patched minimatch (>= 11.0.7)', () => {
+  // path is `overrides` (AGENTS.md section 10, third step). The override also
+  // lifts the pi host's exact pin. Dev-tool scope only: not bundled into dist.
+  // Dependabot #56 (GHSA-p9q2-3w37-w9wr, >= 11.0.0, < 11.0.25, superlinear
+  // compile time) raised the floor to 11.0.25; the old ^11.0.9 override left
+  // the lock at 11.0.10. The host pins 11.0.13, so the override stays.
+  // Red evidence: against the lock with minimatch 11.0.10 this assertion fails.
+  it('resolves only patched minimatch (>= 11.0.25)', () => {
     const versions = resolvedVersions('minimatch');
     expect(versions.length, 'minimatch must appear in the lockfile').toBeGreaterThan(0);
     for (const v of versions) {
       expect(
-        compareVersions(v, '11.0.7'),
-        `minimatch ${v} is below the patched 11.0.7 (the package.json override floor was lowered or dropped?)`
+        compareVersions(v, '11.0.25'),
+        `minimatch ${v} is below the patched 11.0.25 (the package.json override floor was lowered or dropped?)`
       ).toBeGreaterThanOrEqual(0);
     }
   });
@@ -113,6 +115,34 @@ describe('dependency lock security (Dependabot and GHSA pins)', () => {
       expect(
         compareVersions(v, '7.8.6'),
         `semver ${v} is below the patched 7.8.6 (the package.json override floor was lowered or dropped?)`
+      ).toBeGreaterThanOrEqual(0);
+    }
+  });
+
+  // GHSA-69rp-mmxg-f33g in minimatch's own matcher package (>= 1.0.1,
+  // <= 1.1.10, unbounded memory retention). Red evidence: against 1.1.0.
+  it('resolves only patched @isaacs/nonrecursive-glob-match (>= 1.1.11)', () => {
+    const versions = resolvedVersions('@isaacs/nonrecursive-glob-match');
+    // If minimatch drops the package, remove this pin deliberately.
+    expect(versions.length, 'the matcher must appear in the lockfile').toBeGreaterThan(0);
+    for (const v of versions) {
+      expect(
+        compareVersions(v, '1.1.11'),
+        `@isaacs/nonrecursive-glob-match ${v} is below the patched 1.1.11`
+      ).toBeGreaterThanOrEqual(0);
+    }
+  });
+
+  // ws < 8.23.4: four DoS advisories (GHSA-rx28-c24h-x234, -w7p6-25gg-jppr,
+  // -8862-65x6-997w, -25qv-j4h4-x525). Pulled in by the pi host's provider
+  // SDKs, dev-only here. Red evidence: against ws 8.23.0.
+  it('resolves only patched ws (>= 8.23.4)', () => {
+    const versions = resolvedVersions('ws');
+    expect(versions.length, 'ws must appear in the lockfile').toBeGreaterThan(0);
+    for (const v of versions) {
+      expect(
+        compareVersions(v, '8.23.4'),
+        `ws ${v} is below the patched 8.23.4`
       ).toBeGreaterThanOrEqual(0);
     }
   });
