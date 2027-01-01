@@ -4,6 +4,7 @@
 
 import { describe, it, expect } from 'vitest';
 import { isContextOverflow } from '@earendil-works/pi-ai/compat';
+import { normalizeContext } from '@earendil-works/pi-ai';
 
 import {
   BASE_CONFIG,
@@ -101,11 +102,36 @@ describe('dead-end walk: ask Pi to compact when that opens a skipped candidate',
 
   it('counts the system prompt, which compaction does not shrink', async () => {
     const plain = await skipped(40_000);
-    const prompted = await skipped(40_000, { ...BIG_TURN, systemPrompt: 'x '.repeat(40_000) });
+    const prompted = await skipped(
+      40_000,
+      normalizeContext({ ...BIG_TURN, systemPrompt: 'x '.repeat(40_000) } as any)
+    );
 
     expect(isContextOverflow(plain.error, 400_000)).toBe(true);
     expect(isContextOverflow(prompted.error, 400_000)).toBe(false);
     expect(prompted.text).not.toContain(HINT);
+  }, 30_000);
+
+  it('skips a window when transcript sections and tools do not fit', async () => {
+    const context = normalizeContext({
+      messages: [
+        {
+          role: 'system',
+          content: '',
+          sections: { preamble: 'x '.repeat(40_000) },
+          toolsAdded: [{ name: 'read', description: 'read', parameters: { type: 'object' } }],
+          timestamp: 0,
+        },
+        { role: 'user', content: 'hello', timestamp: 1 },
+      ],
+    } as any);
+    const { called } = await deadEnd(
+      CONFIG,
+      [sized('small-a', 'small-1', 20_000), sized('big-provider', 'big-1', 400_000)],
+      context
+    );
+
+    expect(called).toEqual(['big-1']);
   }, 30_000);
 
   it('an ordinary failure without a window skip stays an ordinary failure', async () => {

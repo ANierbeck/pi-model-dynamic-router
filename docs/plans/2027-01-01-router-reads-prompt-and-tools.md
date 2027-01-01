@@ -61,23 +61,23 @@ Read prompt and tools from the transcript, with pi-ai's replay helpers.
 
 ## Verified against
 
-`9e01927` (main), pi and pi-ai 1.12.0, the session files of this repository.
+`adfb8bd` (main after PR #276), pi and pi-ai 1.12.0, the session files of this repository.
 
 ## Implementation steps
 
 Each test is seen red before its change.
 
-1. [ ] `test/window-estimate-transcript.test.ts`: a `normalizeContext()` context
+1. [x] `test/window-estimate-transcript.test.ts`: a `normalizeContext()` context
    with sections and tools is estimated at least at their size; then change
-   `src/context-budget.ts` and its three callers.
-2. [ ] Same file: a walk skips a model whose window fits the conversation but
+   `src/context-budget.ts` and its callers.
+2. [x] `test/dead-end-compaction.test.ts`: a walk skips a model whose window fits the conversation but
    not conversation plus prompt plus tools.
-3. [ ] Compaction: the dead-end floor includes the system message, and a
-   halved history is still detected with a large system prompt.
-4. [ ] Tool guards: a tool follow-up with a transcript context drops the free
+3. [x] Compaction: the dead-end floor includes the system message, and a
+   conversation-token drop is still detected with a large system prompt.
+4. [x] Tool guards: a tool follow-up with a transcript context drops the free
    candidate, and printed markup fails over; then `withoutFreeTier` and
    `hasTools`.
-5. [ ] Move tests that use the old context shape to `normalizeContext()`.
+5. [x] Move tests that use the old context shape to `normalizeContext()`.
 6. [ ] Gates (`tsc`, lint, format, suite, coverage with unchanged thresholds,
    build), CHANGELOG, suite ratchet, internal review. Push needs owner
    approval.

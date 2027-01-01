@@ -8,6 +8,7 @@
 // The logger must stay mocked per test FILE (vi.mock is hoisted per file).
 
 import { vi, expect } from 'vitest';
+import { normalizeContext } from '@earendil-works/pi-ai';
 import { StreamOrchestrator } from '../../src/stream-orchestrator.ts';
 import { toolFollowUpMessages } from './stream-fixtures.ts';
 
@@ -84,7 +85,7 @@ export function followUpWorld(
     const before = drive.mock.calls.length;
     orch.groupStream(
       { provider: 'router', id: 'dynamic', api: 'openai-completions' } as any,
-      { messages, ...(tools ? { tools } : {}) } as any,
+      normalizeContext({ messages, ...(tools ? { tools } : {}) } as any),
       undefined
     );
     await vi.waitFor(() => expect(drive.mock.calls.length).toBeGreaterThan(before));

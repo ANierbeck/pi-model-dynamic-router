@@ -296,7 +296,7 @@ export function createStreamProxy(rt: StreamProxyDeps): StreamProxy {
     const window = realModel.contextWindow;
     const budget = planOutputBudget({
       windowTokens: window,
-      inputTokens: estimateInputTokens(context, context.tools),
+      inputTokens: estimateInputTokens(context),
       requestedOutput: options?.maxTokens,
     });
     if (budget.kind === 'skip') {

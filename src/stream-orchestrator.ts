@@ -141,7 +141,7 @@ import {
   planOutputBudget,
 } from './context-budget.ts';
 import { appendRawLog, routerLog, warnLog, errorLog } from './logger.ts';
-import { createAssistantMessageEventStream } from '@earendil-works/pi-ai';
+import { createAssistantMessageEventStream, getCurrentTools } from '@earendil-works/pi-ai';
 import {
   pushStreamError,
   pushRouterInfoLogged,
@@ -538,7 +538,7 @@ export class StreamOrchestrator {
    * when nothing else is left, keep the list.
    */
   private withoutFreeTier(refs: string[], context: Context, keep?: string): string[] {
-    if ((context.tools?.length ?? 0) === 0) return refs;
+    if (getCurrentTools(context.messages).length === 0) return refs;
     const { cfg, cache } = this.ctx;
     const kept = refs.filter(
       (ref) =>
@@ -715,7 +715,7 @@ export class StreamOrchestrator {
               isCompaction && this.ctx.lastDynamicModel
                 ? this.ctx.getModelContextWindow(this.ctx.lastDynamicModel)
                 : null,
-            contextTokens: isCompaction ? estimateInputTokens(context, context.tools) : undefined,
+            contextTokens: isCompaction ? estimateInputTokens(context) : undefined,
             lastModelLimited: this.ctx.lastDynamicModel
               ? this.ctx.isLimited(this.ctx.lastDynamicModel)
               : false,
@@ -1218,8 +1218,9 @@ export class StreamOrchestrator {
       planOutputBudget({
         windowTokens,
         inputTokens:
-          estimateInputTokens({ ...context, messages: [] }, context.tools) +
-          COMPACTED_HISTORY_TOKENS,
+          estimateInputTokens({
+            messages: context.messages.filter((message) => message.role === 'system'),
+          }) + COMPACTED_HISTORY_TOKENS,
         requestedOutput: undefined,
       }).kind !== 'skip';
 
@@ -1227,7 +1228,7 @@ export class StreamOrchestrator {
     // I4: whether this turn carries tools decides if printed tool-call markup
     // is a failure (tools present: the model should have called one) or a
     // legitimate answer (no tools: the same text is prose).
-    const hasTools = (context.tools?.length ?? 0) > 0;
+    const hasTools = getCurrentTools(context.messages).length > 0;
     // Bounded wait-for-reset: at most ONE wait-and-retry per driveStream call,
     // so a chain of short-reset rate limits can't turn the wait path into a
     // livelock (each wait retries the SAME model once, then falls through to
@@ -1236,7 +1237,7 @@ export class StreamOrchestrator {
     const contextTokens = ctx.estimateContextTokens(context);
     // Planning input = message text + system prompt + tool schemas (the
     // provider counts all three against the window).
-    const planningTokens = estimateInputTokens(context, context.tools);
+    const planningTokens = estimateInputTokens(context);
 
     // Narration lookahead (live finding 2026-10-03): the ", trying X …"
     // suffix previously picked the first candidate not in a cooldown — but

@@ -10,6 +10,16 @@
   input transcript is not mutated, and a model can still ignore the name.
   Plan: `docs/plans/2027-01-01-served-model-line.md`.
 
+### Fixed
+
+- **Window planning and tool guards read Pi's transcript.** The router now
+  counts system-message `sections` and current tool declarations when estimating
+  context size, keeps system messages in the post-compaction floor, and detects
+  compaction from conversation history alone. Tool follow-ups and printed
+  tool-call detection now see tools carried by `normalizeContext()` instead of
+  the legacy `context.tools` field.
+  Plan: `docs/plans/2027-01-01-router-reads-prompt-and-tools.md`.
+
 ## [2.1.1] — 2026-12-31 — Credential-safe logs, locale-independent messages and dependency hardening
 
 ### Security
