@@ -1237,7 +1237,7 @@ export class StreamOrchestrator {
     const contextTokens = ctx.estimateContextTokens(context);
     // Planning input = message text + system prompt + tool schemas (the
     // provider counts all three against the window).
-    const planningTokens = estimateInputTokens(context);
+    const planningTokens = contextTokens;
 
     // Narration lookahead (live finding 2026-10-03): the ", trying X …"
     // suffix previously picked the first candidate not in a cooldown — but

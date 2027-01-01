@@ -1,6 +1,6 @@
 # The router does not see Pi's system prompt and tools
 
-**Status:** approved (2027-01-01) — one plan and one PR for all three symptoms (owner decision); implementation in progress
+**Status:** in progress (2027-01-01) — implementation, gates and internal review complete; push/PR pending owner approval
 
 ## Problem
 
@@ -78,6 +78,7 @@ Each test is seen red before its change.
    candidate, and printed markup fails over; then `withoutFreeTier` and
    `hasTools`.
 5. [x] Move tests that use the old context shape to `normalizeContext()`.
-6. [ ] Gates (`tsc`, lint, format, suite, coverage with unchanged thresholds,
-   build), CHANGELOG, suite ratchet, internal review. Push needs owner
+6. [x] Gates (`tsc`, lint, format, suite, coverage with unchanged thresholds,
+   build), CHANGELOG, suite ratchet, internal review.
+7. [ ] Push and open one PR after owner approval; merge requires separate owner
    approval.
