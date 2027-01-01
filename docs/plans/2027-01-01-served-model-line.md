@@ -60,20 +60,20 @@ a model can still copy an older trailer from the history.
 
 ## Implementation steps
 
-1. [ ] Add `test/served-model-prompt.test.ts`. Driving tests cover a normal
+1. [x] Add `test/served-model-prompt.test.ts`. Driving tests cover a normal
    request, a cascade fallback and a cache warm; verification tests cover no
    leading system message, preserved sections and an unmutated input context.
    Run `npx vitest run test/served-model-prompt.test.ts`; the driving tests
    must fail because `router_served_model` is absent.
-2. [ ] In `src/stream-proxy.ts`, copy the leading system message and set its
+2. [x] In `src/stream-proxy.ts`, copy the leading system message and set its
    `router_served_model` section to
    `You are currently served by ${model.provider}/${model.id}.` Pass the copy
    through both the runtime and provider-fallback branches of
    `hostStreamSimple()`. Without a leading system message, forward the original
    context unchanged.
-3. [ ] Re-run the focus test, then `npx tsc --noEmit`, `npm run lint` and
+3. [x] Re-run the focus test, then `npx tsc --noEmit`, `npm run lint` and
    `npm run format:check`.
-4. [ ] Run `npx vitest run`, `npm run test:coverage`, `npm run build`, the
+4. [x] Run `npx vitest run`, `npm run test:coverage`, `npm run build`, the
    sidecar build/tests and both npm audits. Update the CHANGELOG and the
    AGENTS.md suite ratchet if the test count changes.
 5. [ ] Review and commit locally. Push, PR, merge and release need separate

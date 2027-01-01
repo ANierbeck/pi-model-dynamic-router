@@ -64,6 +64,27 @@ function isMalformedTerminal(event: AssistantMessageEvent): boolean {
   return false;
 }
 
+const SERVED_MODEL_SECTION = 'router_served_model';
+
+/** Copy the leading system message with the concrete model that serves this request. */
+function withServedModelPrompt(model: Model<Api>, context: Context): Context {
+  const head = context.messages[0];
+  if (head?.role !== 'system') return context;
+  return {
+    ...context,
+    messages: [
+      {
+        ...head,
+        sections: {
+          ...head.sections,
+          [SERVED_MODEL_SECTION]: `You are currently served by ${model.provider}/${model.id}.`,
+        },
+      },
+      ...context.messages.slice(1),
+    ],
+  };
+}
+
 interface StreamProxyDeps {
   readonly cfg: Config;
   localStreamsInFlight: number;
@@ -132,6 +153,7 @@ export function createStreamProxy(rt: StreamProxyDeps): StreamProxy {
   ): AssistantMessageEventStream | null {
     const registry = rt.sessionCtx?.modelRegistry;
     if (!registry) return null;
+    const servedContext = withServedModelPrompt(model, context);
 
     // Reach-through to the facade's private ModelRuntime (verified against
     // pi 1.5.0): resolves auth, baseUrl and headers exactly like a native
@@ -150,16 +172,15 @@ export function createStreamProxy(rt: StreamProxyDeps): StreamProxy {
       }
     ).runtime;
     if (typeof runtime?.streamSimple === 'function') {
-      return runtime.streamSimple(model, context, options);
+      return runtime.streamSimple(model, servedContext, options);
     }
 
     const provider = registry.getProvider(model.provider);
     if (typeof provider?.streamSimple === 'function') {
       // TranscriptContext is a branded Context (normalizeContext() output).
-      // This fallback forwards the caller's context structurally unchanged —
-      // the same object the runtime path would hand the provider — so the
-      // cast only satisfies the compile-time brand.
-      return provider.streamSimple(model, context as unknown as TranscriptContext, options);
+      // Like the runtime path, this fallback adds only the served-model section;
+      // the cast satisfies the compile-time brand.
+      return provider.streamSimple(model, servedContext as unknown as TranscriptContext, options);
     }
 
     // Neither access path resolved — this is the exact interop mismatch this

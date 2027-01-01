@@ -143,6 +143,8 @@
   + credential redaction on the router.log write path (4377 passing / 3 skipped)
   + the minimatch Dependabot #56 and ws lock refresh and security-floor pins and the locale-independent numbers (4380 passing / 3 skipped)
   + the release-review rotation-diagnostic fix (4382 passing / 3 skipped;
+  sidecar `node --test` 40 passing)
+  + the served-model system-prompt line (4387 passing / 3 skipped;
   sidecar `node --test` 40 passing);
   do not lower the
   bar to a count).
