@@ -38,7 +38,16 @@ export function safetyTokens(windowTokens: number): number {
  */
 export const IMAGE_BLOCK_TOKENS = 1600;
 
+import { getCurrentTools } from '@earendil-works/pi-ai';
 import { textOf } from './utils.ts';
+
+type MessageTokenInput = {
+  content?: unknown;
+  role?: string;
+  sections?: Record<string, string | null>;
+};
+
+type TranscriptMessageTokenInput = MessageTokenInput & { role: string };
 
 // Hiragana, Katakana, CJK unified + compatibility ideographs, Hangul.
 const CJK_RE = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uac00-\ud7a3]/g;
@@ -79,8 +88,9 @@ function isImageBlock(b: unknown): boolean {
 }
 
 /** Rough message size. Image blocks count as IMAGE_BLOCK_TOKENS, never as
- * their base64 payload (Sourcery finding: base64-as-text wasted the budget). */
-export function estimateMessageTokens(messages: readonly { content?: unknown }[]): number {
+ * their base64 payload (Sourcery finding: base64-as-text wasted the budget).
+ * System sections are prompt text too, and must not disappear from the estimate. */
+export function estimateMessageTokens(messages: readonly MessageTokenInput[]): number {
   let total = 0;
   for (const msg of messages) {
     const c = msg.content;
@@ -99,6 +109,11 @@ export function estimateMessageTokens(messages: readonly { content?: unknown }[]
       // chars), so a future object shape cannot slip through as free.
       total += estimateTextTokens(textOf(c));
     }
+    if (msg.role === 'system') {
+      for (const section of Object.values(msg.sections ?? {})) {
+        if (typeof section === 'string') total += estimateTextTokens(section);
+      }
+    }
   }
   return total;
 }
@@ -110,18 +125,15 @@ export function estimateToolTokens(tools: unknown): number {
 }
 
 /**
- * The full planning input: messages + system prompt + tool schemas. The
- * provider counts all three against the window (Context.systemPrompt was
- * previously missing — Sourcery finding).
+ * The full planning input from Pi's transcript: message content, system
+ * sections and the current tool declarations. Pi folds Context.systemPrompt
+ * and Context.tools into system messages before providers see the request.
  */
-export function estimateInputTokens(
-  context: { systemPrompt?: string; messages: readonly { content?: unknown }[] },
-  tools: unknown
-): number {
+export function estimateInputTokens(context: {
+  messages: readonly TranscriptMessageTokenInput[];
+}): number {
   return (
-    estimateMessageTokens(context.messages) +
-    (context.systemPrompt ? estimateTextTokens(context.systemPrompt) : 0) +
-    estimateToolTokens(tools)
+    estimateMessageTokens(context.messages) + estimateToolTokens(getCurrentTools(context.messages))
   );
 }
 

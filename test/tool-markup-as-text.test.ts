@@ -21,6 +21,7 @@
  * catch any dialect, including ones that do not exist yet.
  */
 import { describe, it, expect, vi } from 'vitest';
+import { normalizeContext } from '@earendil-works/pi-ai';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
@@ -115,13 +116,15 @@ async function bootHarness(opts: HarnessOptions) {
   return { stream, cleanup, streamSimple };
 }
 
-const USER_TURN = { messages: [{ role: 'user', content: 'do the thing' }] };
-const WITH_TOOLS = {
-  messages: [{ role: 'user', content: 'do the thing' }],
+const USER_TURN = normalizeContext({
+  messages: [{ role: 'user', content: 'do the thing', timestamp: 1 }],
+} as any);
+const WITH_TOOLS = normalizeContext({
+  messages: [{ role: 'user', content: 'do the thing', timestamp: 1 }],
   tools: [
     { name: 'read', description: 'read a file', parameters: { type: 'object', properties: {} } },
   ],
-};
+} as any);
 
 describe('I4: tool-call markup printed as text', () => {
   it('falls over to the next candidate and never forwards the markup (the 2026-11-05 incident)', async () => {

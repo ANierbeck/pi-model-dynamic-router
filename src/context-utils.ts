@@ -64,9 +64,8 @@ export function createContextUtils(d: ContextUtilsDeps): ContextUtils {
   }
 
   function estimateContextTokens(context: Context): number {
-    // Includes context.systemPrompt: the system prompt occupies the window
-    // just like message text (Sourcery finding — was previously omitted).
-    return estimateInputTokens(context, undefined);
+    // Pi carries the prompt and tools in transcript system messages.
+    return estimateInputTokens(context);
   }
 
   /**
@@ -164,8 +163,11 @@ export function createContextUtils(d: ContextUtilsDeps): ContextUtils {
   }
 
   function isCompactionTurn(context: Context): boolean {
-    const currentMessageCount = context.messages.length;
-    const currentTokenCount = estimateContextTokens(context);
+    // Compare conversation history only. A constant prompt/tool prefix would
+    // otherwise hide a real drop behind the relative and absolute thresholds.
+    const conversationMessages = context.messages.filter((message) => message.role !== 'system');
+    const currentMessageCount = conversationMessages.length;
+    const currentTokenCount = estimateInputTokens({ messages: conversationMessages });
 
     // Reset if no previous state (first turn)
     if (d.previousMessageCount === 0) {

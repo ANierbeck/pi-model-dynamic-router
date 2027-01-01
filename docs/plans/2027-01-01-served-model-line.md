@@ -1,7 +1,7 @@
 # Tell the serving model its own name
 
-**Status:** in progress (2027-01-01) — implemented and reviewed, in PR #276;
-merge and the live bridge check are open.
+**Status:** done (2027-01-01) — merged in PR #276 (`adfb8bd`); only the live
+bridge check remains open.
 
 ## Problem
 

@@ -145,6 +145,8 @@
   + the release-review rotation-diagnostic fix (4382 passing / 3 skipped;
   sidecar `node --test` 40 passing)
   + the served-model system-prompt line (4387 passing / 3 skipped;
+  sidecar `node --test` 40 passing)
+  + the transcript window estimate and tool guards (4390 passing / 3 skipped;
   sidecar `node --test` 40 passing);
   do not lower the
   bar to a count).

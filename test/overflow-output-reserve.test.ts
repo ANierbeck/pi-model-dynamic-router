@@ -8,6 +8,7 @@
 // and skip the candidate only when even the minimum output does not fit.
 
 import { describe, it, expect, vi } from 'vitest';
+import { normalizeContext } from '@earendil-works/pi-ai';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -76,7 +77,9 @@ async function runGroup(options: Record<string, unknown>, text: string) {
     await startSession(onHandlers, { modelRegistry, cwd: tmpDir });
 
     const groupModel = { provider: 'standard', id: 'standard' };
-    const context: any = { messages: [{ role: 'user', content: text }], tools: [] };
+    const context: any = normalizeContext({
+      messages: [{ role: 'user', content: text, timestamp: 1 }],
+    } as any);
     const events = await drain(defaultExport.groupStream(groupModel, context, options));
     const answer = events
       .filter((e: any) => e.type === 'text_delta')

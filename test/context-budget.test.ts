@@ -5,6 +5,7 @@
 // 164 591 text input + 13 087 tool input + 165 880 requested output.
 
 import { describe, it, expect } from 'vitest';
+import { normalizeContext } from '@earendil-works/pi-ai';
 import {
   estimateInputTokens,
   estimateMessageTokens,
@@ -110,17 +111,16 @@ describe('planOutputBudget', () => {
     expect(estimateMessageTokens(messages as any)).toBe(IMAGE_BLOCK_TOKENS);
   });
 
-  it('estimateInputTokens includes the system prompt and tool schemas', () => {
-    const context = {
+  it('estimateInputTokens includes transcript system messages and tool schemas', () => {
+    const tools = [{ name: 'read', description: 'read', parameters: { type: 'object' } }];
+    const context = normalizeContext({
       systemPrompt: 's'.repeat(20_000),
-      messages: [{ role: 'user', content: 'hello' }],
-    };
-    const tools = [{ name: 'read', parameters: { type: 'object' } }];
-    const got = estimateInputTokens(context as any, tools);
-    expect(got).toBeGreaterThanOrEqual(5_000); // 20k/4 system prompt alone
-    expect(got).toBe(
-      estimateMessageTokens(context.messages) + 20_000 / 4 + estimateToolTokens(tools)
-    );
+      messages: [{ role: 'user', content: 'hello', timestamp: 1 }],
+      tools,
+    } as any);
+    const got = estimateInputTokens(context as any);
+    expect(got).toBeGreaterThanOrEqual(5_000);
+    expect(got).toBe(estimateMessageTokens(context.messages) + estimateToolTokens(tools));
   });
 
   it('skips when even the minimum output does not fit', () => {
