@@ -1,7 +1,9 @@
 # Tell the serving model its own name
 
-**Status:** approved (2027-01-01) — implementation in progress. The owner
-approved the bare line, always on, with no config key ("passt so").
+**Status:** in progress (2027-01-01) — implementation committed locally as
+`2b6b7df` and reviewed clean (0 Critical / 0 Important); push/PR, merge and
+the live bridge check still need separate owner approval. The owner approved
+the bare line, always on, with no config key ("passt so").
 
 **Verified against:** `9e01927` (main), pi 1.12.0, the installed
 `pi-claude-bridge`, local `pi-mistral-bridge` at `1e885a2`.
@@ -76,7 +78,7 @@ a model can still copy an older trailer from the history.
 4. [x] Run `npx vitest run`, `npm run test:coverage`, `npm run build`, the
    sidecar build/tests and both npm audits. Update the CHANGELOG and the
    AGENTS.md suite ratchet if the test count changes.
-5. [ ] Review and commit locally. Push, PR, merge and release need separate
+5. [x] Review and commit locally. Push, PR, merge and release need separate
    owner approval.
 6. [ ] After implementation, live-check mistral-bridge and claude-bridge by
    asking the serving model which model serves it.
