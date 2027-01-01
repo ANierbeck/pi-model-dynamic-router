@@ -1,8 +1,7 @@
 # Tell the serving model its own name
 
-**Status:** proposed (2027-01-01) — design only, no code. The owner asked for
-this approach (relayed through a peer session); the design below is not yet
-approved.
+**Status:** approved (2027-01-01) — implementation in progress. The owner
+approved the bare line, always on, with no config key ("passt so").
 
 **Verified against:** `9e01927` (main), pi 1.12.0, the installed
 `pi-claude-bridge`, local `pi-mistral-bridge` at `1e885a2`.
@@ -59,18 +58,30 @@ a model can still copy an older trailer from the history.
 - `PI_PROVIDER`/`PI_MODEL` in the bash tool (needs a `BashSpawnHook` override).
 - Delegation calls (`bulk_read`, `worker_step`) and `ask_vibe`.
 
-## Steps (after approval)
+## Implementation steps
 
-1. Red-first tests: the forwarded context carries the served ref; the input
-   context is unmutated; a cascade fallback names the second model; a cache
-   warm gets the same section; no system message means no change.
-2. Implement in `hostStreamSimple()`.
-3. Gates, CHANGELOG, review.
-4. Live check through mistral-bridge and claude-bridge: ask the model which
-   model serves it.
+1. [ ] Add `test/served-model-prompt.test.ts`. Driving tests cover a normal
+   request, a cascade fallback and a cache warm; verification tests cover no
+   leading system message, preserved sections and an unmutated input context.
+   Run `npx vitest run test/served-model-prompt.test.ts`; the driving tests
+   must fail because `router_served_model` is absent.
+2. [ ] In `src/stream-proxy.ts`, copy the leading system message and set its
+   `router_served_model` section to
+   `You are currently served by ${model.provider}/${model.id}.` Pass the copy
+   through both the runtime and provider-fallback branches of
+   `hostStreamSimple()`. Without a leading system message, forward the original
+   context unchanged.
+3. [ ] Re-run the focus test, then `npx tsc --noEmit`, `npm run lint` and
+   `npm run format:check`.
+4. [ ] Run `npx vitest run`, `npm run test:coverage`, `npm run build`, the
+   sidecar build/tests and both npm audits. Update the CHANGELOG and the
+   AGENTS.md suite ratchet if the test count changes.
+5. [ ] Review and commit locally. Push, PR, merge and release need separate
+   owner approval.
+6. [ ] After implementation, live-check mistral-bridge and claude-bridge by
+   asking the serving model which model serves it.
 
-## Open decisions
+## Decisions (owner, 2027-01-01)
 
-1. Wording: the bare line (recommended), or with "Use this name when you
-   attribute your own work."
-2. Always on (recommended), or a config key to switch it off.
+1. Wording: the bare line, without an additional attribution instruction.
+2. Always on; no config key.
