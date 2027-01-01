@@ -1,12 +1,7 @@
 # Tell the serving model its own name
 
-**Status:** in progress (2027-01-01) — implementation committed locally as
-`2b6b7df` and reviewed clean (0 Critical / 0 Important); push/PR, merge and
-the live bridge check still need separate owner approval. The owner approved
-the bare line, always on, with no config key ("passt so").
-
-**Verified against:** `9e01927` (main), pi 1.12.0, the installed
-`pi-claude-bridge`, local `pi-mistral-bridge` at `1e885a2`.
+**Status:** in progress (2027-01-01) — implemented and reviewed, in PR #276;
+merge and the live bridge check are open.
 
 ## Problem
 
@@ -48,7 +43,8 @@ Add one line to the system prompt of each request the router forwards:
   before it compares the system prompt digest. The claude-bridge digest path
   was not traced; verify that an unchanged model keeps its session.
 - **Window estimate:** the planner counts the context without the line (about
-  20 tokens).
+  20 tokens, from its length). It also ignores system-message sections and tool
+  declarations altogether; that is a separate problem, not part of this plan.
 
 ### Limits
 
@@ -60,13 +56,25 @@ a model can still copy an older trailer from the history.
 - `PI_PROVIDER`/`PI_MODEL` in the bash tool (needs a `BashSpawnHook` override).
 - Delegation calls (`bulk_read`, `worker_step`) and `ask_vibe`.
 
+## Open decisions
+
+None. Decided by the owner on 2027-01-01: the bare line without an additional
+attribution instruction, always on, no config key.
+
+## Verified against
+
+`9e01927` (main), pi 1.12.0, the installed `pi-claude-bridge`, local
+`pi-mistral-bridge` at `1e885a2`.
+
 ## Implementation steps
 
 1. [x] Add `test/served-model-prompt.test.ts`. Driving tests cover a normal
    request, a cascade fallback and a cache warm; verification tests cover no
    leading system message, preserved sections and an unmutated input context.
-   Run `npx vitest run test/served-model-prompt.test.ts`; the driving tests
-   must fail because `router_served_model` is absent.
+   The driving tests must fail because `router_served_model` is absent. The
+   cache-warm case lives in `test/honor-pi-cache-warming.test.ts`, which enters
+   through the registered group provider; the other harness bypasses the warm
+   path.
 2. [x] In `src/stream-proxy.ts`, copy the leading system message and set its
    `router_served_model` section to
    `You are currently served by ${model.provider}/${model.id}.` Pass the copy
@@ -82,8 +90,3 @@ a model can still copy an older trailer from the history.
    owner approval.
 6. [ ] After implementation, live-check mistral-bridge and claude-bridge by
    asking the serving model which model serves it.
-
-## Decisions (owner, 2027-01-01)
-
-1. Wording: the bare line, without an additional attribution instruction.
-2. Always on; no config key.

@@ -219,6 +219,31 @@ describe('Pi cache-warm requests are served verbatim on the session’s turn mod
     });
   }, 30000);
 
+  it('names the warm target in the replayed system prompt', async () => {
+    await boot(async (h) => {
+      const context = {
+        messages: [
+          { role: 'system', content: 'Base prompt', timestamp: 0 },
+          ...userTurn().messages,
+        ],
+      };
+      await drain(h.entry('standard', context, { sessionId: 'S' }));
+      h.streamSimple.mockClear();
+
+      // A failing warm never falls over, ordinary routing would: one call below
+      // proves the replay path was taken.
+      await drain(h.entry('standard', context, { ...warmOptions('S'), failWarm: true }));
+
+      expect(h.streamSimple).toHaveBeenCalledTimes(1);
+      const [model, forwarded, options] = h.streamSimple.mock.calls[0];
+      expect(options).toMatchObject({ maxTokens: 1, disableContinuation: true });
+      expect(forwarded.messages[0].sections.router_served_model).toBe(
+        `You are currently served by ${model.provider}/${model.id}.`
+      );
+      expect(context.messages[0]).not.toHaveProperty('sections');
+    });
+  }, 30000);
+
   it('a failing warm does not fall over to another candidate', async () => {
     await boot(async (h) => {
       await drain(h.entry('standard', userTurn(), { sessionId: 'S' }));

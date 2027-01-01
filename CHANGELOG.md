@@ -4,8 +4,8 @@
 
 ### Added
 
-- **The serving model sees its own name.** Every request the router forwards
-  carries a `router_served_model` system-prompt section with the concrete
+- **The serving model sees its own name.** A request the router forwards with
+  a leading system message carries a `router_served_model` system-prompt section with the concrete
   `<provider>/<model>`, giving attribution more than `router/dynamic`. The
   input transcript is not mutated, and a model can still ignore the name.
   Plan: `docs/plans/2027-01-01-served-model-line.md`.

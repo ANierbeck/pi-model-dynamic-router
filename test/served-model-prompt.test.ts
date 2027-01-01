@@ -119,35 +119,6 @@ describe('driving: the forwarded prompt names the serving model', () => {
       expect(context.messages[0].sections).toEqual({ existing_section: 'Keep me' });
     });
   }, 30_000);
-
-  it('adds the same section when Pi warms the served model cache', async () => {
-    const config = { ...BASE_CONFIG, gdpval_builtin: { 'model-a': 1000 } };
-    const models = [cloudModel('acme', 'model-a')];
-
-    await withIsolatedRouter(config, models, async ({ groupStream, streamSimple }) => {
-      streamSimple.mockImplementation(() => successStream('reply'));
-      const context = transcriptContext();
-      const groupModel = { provider: 'standard', id: 'standard' };
-      await drainStream(groupStream(groupModel, context, { sessionId: 'S' }));
-      streamSimple.mockClear();
-
-      await drainStream(
-        groupStream(groupModel, context, {
-          sessionId: 'S',
-          apiKey: 'router-virtual',
-          maxTokens: 1,
-          disableContinuation: true,
-          maxRetries: 0,
-        })
-      );
-
-      expect(streamSimple).toHaveBeenCalledTimes(1);
-      const [served, forwarded] = streamSimple.mock.calls[0];
-      expect(forwarded.messages[0].sections?.[SECTION]).toBe(lineFor(served));
-      expect(getCurrentSystemPrompt(forwarded.messages)).toContain(lineFor(served));
-      expect(context.messages[0].sections).toEqual({ existing_section: 'Keep me' });
-    });
-  }, 30_000);
 });
 
 describe('verification: contexts without a leading system message stay unchanged', () => {
